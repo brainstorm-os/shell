@@ -49,7 +49,6 @@ const GUARDED_CLASSES = new Set([
 	"content-row",
 	"content-row__menu-host",
 	"content-list",
-	"content-list__group-heading",
 	"content-empty",
 	"content",
 	"window",

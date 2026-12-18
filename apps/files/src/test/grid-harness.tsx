@@ -30,6 +30,13 @@ export type GridHandle = {
 	unmount(): Promise<void>;
 };
 
+const mounted = new Set<GridHandle>();
+
+/** Call from `afterEach`, so a failed test's tree never leaks into the next. */
+export async function unmountGrids(): Promise<void> {
+	for (const handle of Array.from(mounted)) await handle.unmount();
+}
+
 export async function mountGrid(node: ReactNode): Promise<GridHandle> {
 	const container = document.createElement("div");
 	document.body.appendChild(container);
@@ -40,14 +47,17 @@ export async function mountGrid(node: ReactNode): Promise<GridHandle> {
 		});
 	};
 	await render(node);
-	return {
+	const handle: GridHandle = {
 		container,
 		rerender: render,
 		unmount: async () => {
+			if (!mounted.delete(handle)) return;
 			await act(async () => root.unmount());
 			container.remove();
 		},
 	};
+	mounted.add(handle);
+	return handle;
 }
 
 export async function settle(): Promise<void> {
