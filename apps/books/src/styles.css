@@ -219,76 +219,13 @@ body {
 	color: var(--text);
 }
 
-/* Scroll container for the recency-grouped shelf (Notes-style). Holds one
-   `.books__library-group` per section. */
-.books__library-list {
-	margin: 0;
-	padding: var(--space-1) var(--space-2) var(--space-3);
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-2);
-	flex: 1 1 auto;
-	min-height: 0;
-	overflow-y: auto;
-	/* Reserve the scrollbar gutter so filtering (which adds/removes rows and
-	   thus the scrollbar) never reflows the row content — the panel width
-	   stayed put but the list jumped sideways without this. */
-	scrollbar-gutter: stable;
-}
-
-.books__library-group {
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-0_5);
-}
-
-/* Quiet xs-uppercase section caption — mirrors the Notes sidebar date headers
-   (the sanctioned small-font use). */
-.books__library-section {
-	margin: 0;
-	padding: var(--space-2) var(--space-2) var(--space-1);
-	font-size: var(--text-size-xs);
-	font-weight: var(--text-weight-medium);
-	text-transform: uppercase;
-	letter-spacing: 0.06em;
-	color: var(--text-faint);
-}
-
-.books__library-section-list {
-	list-style: none;
-	margin: 0;
-	padding: 0;
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-0_5);
-}
-
 .books__row {
 	display: flex;
 	align-items: flex-start;
 	gap: var(--space-2);
-	width: 100%;
+	flex: 1;
+	min-width: 0;
 	padding: var(--space-2);
-	border: 0;
-	border-radius: var(--radius-md);
-	background: transparent;
-	color: var(--text);
-	text-align: start;
-	cursor: pointer;
-	transition: background-color var(--motion-duration-fast, 120ms) ease;
-}
-
-.books__row:hover {
-	background: var(--hover);
-}
-
-.books__row--active {
-	background: var(--accent-soft);
-}
-
-.books__row:focus-visible {
-	outline: 2px solid var(--color-focus-ring);
-	outline-offset: -1px;
 }
 
 .books__row-icon {
