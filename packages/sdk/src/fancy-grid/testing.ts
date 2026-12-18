@@ -1,34 +1,38 @@
 /**
- * `@brainstorm-os/sdk/fancy-grid/testing` — for component tests only. jsdom
- * lays nothing out, so every box is 0×0 and the grid's virtualiser would
- * draw no rows. This gives the grid's scroller a viewport and every other
- * element a size, the way the package's own tests do.
+ * Test support for apps that render a fancy-grid view under happy-dom/jsdom,
+ * which lay nothing out: the grid's virtualiser would measure a zero-height
+ * scroller and draw no rows. `stubGridLayout` gives the scroller a viewport
+ * and every other element a size, and returns the undo.
  */
 
-const SCROLLERS = ".fg-scroller";
-const SIZES = [
-	["offsetWidth", 320, 280],
-	["clientWidth", 320, 280],
-	["offsetHeight", 800, 36],
-	["clientHeight", 800, 36],
-] as const;
+const SIZE_PROPS = ["offsetWidth", "clientWidth", "offsetHeight", "clientHeight"] as const;
 
-/** Install the sizes; returns a function that puts the originals back. */
-export function stubGridLayout(): () => void {
-	const originals = SIZES.map(
-		([name]) => [name, Object.getOwnPropertyDescriptor(HTMLElement.prototype, name)] as const,
-	);
-	for (const [name, viewport, other] of SIZES) {
+export type GridLayoutStub = {
+	/** Width and height of the grid's `.fg-scroller` viewport. */
+	viewport?: { width: number; height: number };
+	/** Width and height of every other element (rows, cards, lanes). */
+	item?: { width: number; height: number };
+};
+
+export function stubGridLayout({
+	viewport = { width: 320, height: 800 },
+	item = { width: 280, height: 36 },
+}: GridLayoutStub = {}): () => void {
+	const original = new Map<string, PropertyDescriptor | undefined>();
+	for (const name of SIZE_PROPS) {
+		const axis = name.endsWith("Width") ? "width" : "height";
+		original.set(name, Object.getOwnPropertyDescriptor(HTMLElement.prototype, name));
 		Object.defineProperty(HTMLElement.prototype, name, {
 			configurable: true,
 			get(this: HTMLElement) {
-				return this.matches(SCROLLERS) ? viewport : other;
+				return this.matches(".fg-scroller") ? viewport[axis] : item[axis];
 			},
 		});
 	}
 	return () => {
-		for (const [name, descriptor] of originals) {
+		for (const [name, descriptor] of original) {
 			if (descriptor) Object.defineProperty(HTMLElement.prototype, name, descriptor);
+			else delete (HTMLElement.prototype as unknown as Record<string, unknown>)[name];
 		}
 	};
 }

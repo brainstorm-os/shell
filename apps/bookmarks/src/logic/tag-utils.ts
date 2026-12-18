@@ -117,23 +117,6 @@ export function buildTagBoardLanes(
 	return lanes;
 }
 
-/** Apply a Kanban card move (`Move (replace source tag)` semantic): the
- *  card leaves `fromTag`'s lane and joins `toTag`'s — the origin tag is
- *  removed and the destination tag added, every other tag preserved.
- *  Dropping onto the Untagged lane (`toTag === null`) just removes the
- *  origin tag. Returns the same array reference when nothing changes
- *  (drop onto the originating lane) so callers can no-op cheaply. */
-export function retagForLaneMove(
-	tags: readonly string[],
-	fromTag: string | null,
-	toTag: string | null,
-): readonly string[] {
-	if (fromTag === toTag) return tags;
-	const next = tags.filter((tag) => tag !== fromTag);
-	if (toTag !== null && !next.includes(toTag)) next.push(toTag);
-	return normalizeTagList(next);
-}
-
 /** Reorder the lane sequence: move `dragTag` to sit immediately before
  *  `targetTag`. Operates over the currently-displayed string-tag order
  *  (the Untagged lane is pinned last and never passed here), so the

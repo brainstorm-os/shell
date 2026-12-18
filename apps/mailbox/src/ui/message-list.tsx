@@ -1,42 +1,58 @@
 /** Middle column: the message list for the current selection, with search.
  *  Rows show sender, subject, a text snippet, date, and unread/flag/attachment
- *  affordances. When conversation grouping is on, messages sharing a
- *  `threadKey` collapse into one expandable thread row (Mailbox-6 threading
- *  UI — `deriveThreadKey` / OQ-MB-3 shipped in Mailbox-1). */
+ *  affordances. With conversation grouping on, messages sharing a `threadKey`
+ *  sit under one conversation row that opens in place (Mailbox-6 threading
+ *  UI — `deriveThreadKey` / OQ-MB-3 shipped in Mailbox-1). The rows are a
+ *  `@react-fancy-grid/core` list (Grid-5): it owns virtualisation, the
+ *  keyboard cursor, the open row and the disclosure; this file draws each
+ *  row's content. */
 
 import { CountBadge, CountBadgeTone } from "@brainstorm-os/sdk/count-badge";
 import { EmptyState } from "@brainstorm-os/sdk/empty-state";
+import {
+	openRecordOnEnter,
+	useFancyGridLocale,
+	useRecordStore,
+	withBrainstormGrid,
+} from "@brainstorm-os/sdk/fancy-grid";
+import { type TFunction, plural } from "@brainstorm-os/sdk/i18n";
 import { Icon, IconName } from "@brainstorm-os/sdk/icon";
-import { useEffect, useState } from "react";
-import type { ReactElement } from "react";
-import { plural, t } from "../i18n";
+import type { OpenObjectMenuOptions } from "@brainstorm-os/sdk/object-menu";
+import {
+	FancyGrid,
+	type GridConfig,
+	GridMenu,
+	PropertyKind,
+	RowOpenTrigger,
+	SourceKind,
+	ViewKind,
+	defineGrid,
+} from "@react-fancy-grid/core/grid";
+import { type ReactElement, useCallback, useMemo, useState } from "react";
+import type { MAILBOX_I18N } from "../i18n";
+import { useMailboxT } from "../i18n-hooks";
 import { messageDateLabel } from "../logic/format";
+import { type MailRow, MailRowKind, currentRowId, mailRows } from "../logic/mail-rows";
 import { senderLabel } from "../logic/mail-view";
 import type { ThreadView } from "../logic/mail-view";
 import type { MessageView } from "../types/mail-view";
 
-type RowProps = {
-	message: MessageView;
-	now: number;
-	active: boolean;
-	nested?: boolean;
-	onSelect: () => void;
-};
+type Translate = TFunction<typeof MAILBOX_I18N>;
 
-function MessageRow({ message, now, active, nested = false, onSelect }: RowProps): ReactElement {
-	const sender = senderLabel(message) || t("list.noSender");
-	const subject = message.subject || t("list.noSubject");
+/** A three-line row before the list measures it. */
+const ROW_ESTIMATE = 64;
+
+function MessageRowContent({
+	message,
+	now,
+	translate,
+}: { message: MessageView; now: number; translate: Translate }): ReactElement {
+	const sender = senderLabel(message) || translate("list.noSender");
+	const subject = message.subject || translate("list.noSubject");
 	return (
-		<button
-			type="button"
-			className={`mb-row${nested ? " mb-row--nested" : ""}${active ? " is-active" : ""}${
-				message.unread ? " is-unread" : ""
-			}`}
-			aria-current={active ? "true" : undefined}
-			onClick={onSelect}
-		>
+		<div className={`mb-row${message.unread ? " is-unread" : ""}`}>
 			<span className="mb-row__rail" aria-hidden="true">
-				{message.unread ? <span className="mb-row__dot" title={t("list.unreadDot")} /> : null}
+				{message.unread ? <span className="mb-row__dot" title={translate("list.unreadDot")} /> : null}
 			</span>
 			<span className="mb-row__main">
 				<span className="mb-row__top">
@@ -52,94 +68,66 @@ function MessageRow({ message, now, active, nested = false, onSelect }: RowProps
 				<span className="mb-row__snippet">
 					<span className="mb-row__text">{message.bodyText.slice(0, 140)}</span>
 					{message.attachments.length > 0 ? (
-						<Icon name={IconName.KindFile} className="mb-row__attach" aria-label={t("list.attachment")} />
+						<Icon
+							name={IconName.KindFile}
+							className="mb-row__attach"
+							aria-label={translate("list.attachment")}
+						/>
 					) : null}
 				</span>
 			</span>
-		</button>
+		</div>
 	);
 }
 
-type ThreadRowProps = {
-	thread: ThreadView;
-	now: number;
-	activeId: string | null;
-	expanded: boolean;
-	onToggleExpand: () => void;
-	onSelect: (id: string) => void;
-};
-
-function ThreadRow({
+function ThreadRowContent({
 	thread,
 	now,
-	activeId,
-	expanded,
-	onToggleExpand,
-	onSelect,
-}: ThreadRowProps): ReactElement {
+	translate,
+}: { thread: ThreadView; now: number; translate: Translate }): ReactElement {
 	const { latest } = thread;
-	const sender = senderLabel(latest) || t("list.noSender");
-	const subject = thread.subject || t("list.noSubject");
-	const containsActive = thread.messages.some((m) => m.id === activeId);
+	const sender = senderLabel(latest) || translate("list.noSender");
+	const subject = thread.subject || translate("list.noSubject");
 	return (
-		<div className={`mb-thread${expanded ? " is-expanded" : ""}`}>
-			<button
-				type="button"
-				className={`mb-row mb-row--thread${containsActive && !expanded ? " is-active" : ""}${
-					thread.unreadCount > 0 ? " is-unread" : ""
-				}`}
-				aria-current={containsActive && !expanded ? "true" : undefined}
-				aria-expanded={expanded}
-				aria-label={expanded ? t("list.thread.collapse") : t("list.thread.expand")}
-				onClick={onToggleExpand}
-			>
-				<span className="mb-row__rail" aria-hidden="true">
-					{thread.unreadCount > 0 ? <span className="mb-row__dot" title={t("list.unreadDot")} /> : null}
+		<div className={`mb-row mb-row--thread${thread.unreadCount > 0 ? " is-unread" : ""}`}>
+			<span className="mb-row__rail" aria-hidden="true">
+				{thread.unreadCount > 0 ? (
+					<span className="mb-row__dot" title={translate("list.unreadDot")} />
+				) : null}
+			</span>
+			<span className="mb-row__main">
+				<span className="mb-row__top">
+					<span className="mb-row__sender">{sender}</span>
+					<span className="mb-row__date">{messageDateLabel(latest.receivedAt, now)}</span>
 				</span>
-				<span className="mb-row__main">
-					<span className="mb-row__top">
-						<span className="mb-row__sender">{sender}</span>
-						<span className="mb-row__date">{messageDateLabel(latest.receivedAt, now)}</span>
-					</span>
-					<span className="mb-row__subject">
-						{thread.flagged ? (
-							<Icon name={IconName.Star} className="mb-row__flag" aria-hidden="true" />
-						) : null}
-						<span className="mb-row__text">{subject}</span>
-						<CountBadge count={thread.count} tone={CountBadgeTone.Accent} />
-					</span>
-					<span className="mb-row__snippet">
-						<span className="mb-row__text">
-							{plural(thread.count, "list.thread.count.one", "list.thread.count.other", {
+				<span className="mb-row__subject">
+					{thread.flagged ? (
+						<Icon name={IconName.Star} className="mb-row__flag" aria-hidden="true" />
+					) : null}
+					<span className="mb-row__text">{subject}</span>
+					<CountBadge count={thread.count} tone={CountBadgeTone.Accent} />
+				</span>
+				<span className="mb-row__snippet">
+					<span className="mb-row__text">
+						{plural<typeof MAILBOX_I18N>(
+							translate,
+							thread.count,
+							"list.thread.count.one",
+							"list.thread.count.other",
+							{
 								count: thread.count,
-							})}
-						</span>
-						{thread.hasAttachments ? (
-							<Icon
-								name={IconName.KindFile}
-								className="mb-row__attach"
-								aria-label={t("list.attachment")}
-							/>
-						) : null}
+							},
+						)}
 					</span>
+					{thread.hasAttachments ? (
+						<Icon
+							name={IconName.KindFile}
+							className="mb-row__attach"
+							aria-label={translate("list.attachment")}
+						/>
+					) : null}
 				</span>
-				<Icon name={IconName.CaretRight} className="mb-thread__chevron" aria-hidden="true" />
-			</button>
-			{expanded ? (
-				<ul className="mb-thread__messages">
-					{thread.messages.map((message) => (
-						<li key={message.id}>
-							<MessageRow
-								message={message}
-								now={now}
-								nested
-								active={message.id === activeId}
-								onSelect={() => onSelect(message.id)}
-							/>
-						</li>
-					))}
-				</ul>
-			) : null}
+			</span>
 		</div>
 	);
 }
@@ -148,56 +136,162 @@ export type MessageListProps = {
 	messages: MessageView[];
 	threads: ThreadView[];
 	threaded: boolean;
-	expandedThreads: ReadonlySet<string>;
 	activeId: string | null;
 	now: number;
 	query: string;
 	onQueryChange: (q: string) => void;
 	onSelect: (id: string) => void;
 	onToggleThreaded: () => void;
-	onToggleThreadExpand: (threadKey: string) => void;
+	/** The shared object menu for a right-clicked message; `null` for none. */
+	messageMenu?: (message: MessageView) => OpenObjectMenuOptions | null;
 	/** The last sync errored — the empty state must not promise mail "once it
 	 *  syncs" while the sync itself is broken. */
 	syncFailed?: boolean;
 	/** Server-side "load older" (Mailbox-12). Absent ⇒ demo mode / no
-	 *  accounts — the bottom affordance only reveals local rows. */
+	 *  accounts — there is nothing older to fetch. */
 	onLoadOlder?: () => void;
 	loadingOlder?: boolean;
 	/** Every folder's older-walk is exhausted — nothing more on the server. */
 	olderExhausted?: boolean;
 };
 
-/** Rows rendered before the bottom affordance must reveal more — keeps the
- *  DOM bounded on large mailboxes (virtualization proper is a follow-up). */
-const PAGE_SIZE = 200;
-
 export function MessageList({
 	messages,
 	threads,
 	threaded,
-	expandedThreads,
 	activeId,
 	now,
 	query,
 	onQueryChange,
 	onSelect,
 	onToggleThreaded,
-	onToggleThreadExpand,
+	messageMenu,
 	syncFailed,
 	onLoadOlder,
 	loadingOlder,
 	olderExhausted,
 }: MessageListProps): ReactElement {
-	const empty = threaded ? threads.length === 0 : messages.length === 0;
-	const totalRows = threaded ? threads.length : messages.length;
-	const [visibleRows, setVisibleRows] = useState(PAGE_SIZE);
-	// A selection/search change can shrink the list — never strand the cap
-	// above what exists +1 page (keeps "reveal" meaningful after refilter).
-	useEffect(() => {
-		setVisibleRows((v) => Math.min(Math.max(v, PAGE_SIZE), Math.max(totalRows, PAGE_SIZE)));
-	}, [totalRows]);
-	const hiddenLocal = Math.max(0, totalRows - visibleRows);
-	const showFooter = !empty && (hiddenLocal > 0 || onLoadOlder !== undefined);
+	const translate = useMailboxT();
+	const gridLocale = useFancyGridLocale();
+	const rows = useMemo(() => mailRows(messages, threads, threaded), [messages, threads, threaded]);
+	const store = useRecordStore(rows);
+	const [expanded, setExpanded] = useState<readonly string[]>([]);
+	const current = currentRowId(rows, activeId, expanded);
+	const empty = rows.length === 0;
+
+	const emptyState = useMemo(
+		() => (
+			// Hero tone (the default), NOT Compact: this empty sits beside the
+			// reading pane's empty in the SAME window, and the two faces read as
+			// two different designs — a bare small glyph next to a large tinted
+			// icon tile (329 audit). Compact is for a narrow nav panel; the
+			// message list is a primary full-height content column.
+			<div className="mb-list__empty-row">
+				{query.trim().length > 0 ? (
+					<EmptyState icon={IconName.Search} title={translate("list.noResults", { query })} />
+				) : (
+					<EmptyState
+						icon={syncFailed ? IconName.Warning : IconName.Inbox}
+						title={translate("list.empty.title")}
+						hint={syncFailed ? translate("list.empty.errorBlurb") : translate("list.empty.blurb")}
+					/>
+				)}
+			</div>
+		),
+		[query, syncFailed, translate],
+	);
+
+	const resolveMenu = useCallback(
+		(records: MailRow[]): OpenObjectMenuOptions | null => {
+			const [row] = records;
+			if (!messageMenu || records.length !== 1 || row?.kind !== MailRowKind.Message) return null;
+			return messageMenu(row.message);
+		},
+		[messageMenu],
+	);
+
+	const config = useMemo<GridConfig<MailRow>>(
+		() =>
+			withBrainstormGrid(
+				defineGrid<MailRow>({
+					id: "mailbox-messages",
+					properties: [
+						{
+							key: "subject",
+							kind: PropertyKind.Text,
+							name: translate("list.aria"),
+							primary: true,
+							getValue: (row) =>
+								row.kind === MailRowKind.Thread ? row.thread.subject : row.message.subject,
+						},
+					],
+					source: { kind: SourceKind.Store, getId: (row) => row.id, ...store },
+					currentRecordId: current,
+					views: {
+						initial: [{ id: "messages", name: translate("list.aria"), kind: ViewKind.List }],
+						list: {
+							estimateHeight: () => ROW_ESTIMATE,
+							render: (row) =>
+								row.kind === MailRowKind.Thread ? (
+									<ThreadRowContent thread={row.thread} now={now} translate={translate} />
+								) : (
+									<MessageRowContent message={row.message} now={now} translate={translate} />
+								),
+						},
+						expansion: {
+							getChildren: (row) => (row.kind === MailRowKind.Thread ? row.children : []),
+						},
+					},
+					features: {
+						rowOpen: { trigger: RowOpenTrigger.RowClick },
+						views: false,
+						search: false,
+						filtering: false,
+						sorting: false,
+						grouping: false,
+						editing: false,
+						rowSelection: false,
+						rangeSelection: false,
+						rowReorder: false,
+						clipboard: false,
+						externalDrag: false,
+					},
+					chrome: {
+						toolbar: false,
+						filterBar: false,
+						selectionBar: false,
+						emptyState,
+						rowClassName: (row) =>
+							row.kind === MailRowKind.Message && row.nested ? "mb-grid-row--nested" : undefined,
+					},
+					menus: { [GridMenu.RowContext]: false },
+					keyboard: { onKeyDown: openRecordOnEnter<MailRow>() },
+					locale: {
+						expandRow: translate("list.thread.expand"),
+						collapseRow: translate("list.thread.collapse"),
+					},
+					lifecycle: {
+						// A message becomes current on a click or as the cursor moves onto
+						// it; a conversation row only opens and closes in place.
+						onCurrentRecordChange: (id, ctx) => {
+							const row = id === null ? undefined : ctx.getRecord(id);
+							if (row?.kind === MailRowKind.Message) onSelect(row.id);
+						},
+						onRecordOpen: (row, ctx) => {
+							if (row.kind !== MailRowKind.Thread) return;
+							const open = ctx.view.expanded ?? [];
+							ctx.updateView({
+								expanded: open.includes(row.id) ? open.filter((id) => id !== row.id) : [...open, row.id],
+							});
+						},
+						onViewChange: (view) => setExpanded(view.expanded ?? []),
+					},
+				}),
+				{ locale: gridLocale, recordMenu: resolveMenu },
+			),
+		[store, current, now, translate, emptyState, gridLocale, resolveMenu, onSelect],
+	);
+
 	return (
 		<div className="mb-list">
 			<div className="mb-list__search">
@@ -206,8 +300,8 @@ export function MessageList({
 					<input
 						type="search"
 						className="mb-list__search-input bs-input__control"
-						placeholder={t("list.search.placeholder")}
-						aria-label={t("list.search.aria")}
+						placeholder={translate("list.search.placeholder")}
+						aria-label={translate("list.search.aria")}
 						value={query}
 						onChange={(e) => onQueryChange(e.target.value)}
 					/>
@@ -216,93 +310,34 @@ export function MessageList({
 					type="button"
 					className={`mb-list__thread-toggle${threaded ? " is-on" : ""}`}
 					aria-pressed={threaded}
-					aria-label={threaded ? t("list.thread.toggle.off") : t("list.thread.toggle.on")}
-					data-bs-tooltip={threaded ? t("list.thread.toggle.off") : t("list.thread.toggle.on")}
+					aria-label={
+						threaded ? translate("list.thread.toggle.off") : translate("list.thread.toggle.on")
+					}
+					data-bs-tooltip={
+						threaded ? translate("list.thread.toggle.off") : translate("list.thread.toggle.on")
+					}
 					onClick={onToggleThreaded}
 				>
 					<Icon name={IconName.Inbox} aria-hidden="true" />
 				</button>
 			</div>
-			<ul className="mb-list__items" aria-label={t("list.aria")}>
-				{/* Hero tone (the default), NOT Compact: this empty sits beside the
-				    reading pane's empty in the SAME window, and the two faces read as
-				    two different designs — a bare small glyph next to a large tinted
-				    icon tile (329 audit). Compact is for a narrow nav panel (Agent's
-				    session sidebar, Whiteboard's layers); the message list is a
-				    primary full-height content column. */}
-				{empty ? (
-					<li className="mb-list__empty-row">
-						{query.trim().length > 0 ? (
-							<EmptyState icon={IconName.Search} title={t("list.noResults", { query })} />
-						) : (
-							<EmptyState
-								icon={syncFailed ? IconName.Warning : IconName.Inbox}
-								title={t("list.empty.title")}
-								hint={syncFailed ? t("list.empty.errorBlurb") : t("list.empty.blurb")}
-							/>
-						)}
-					</li>
-				) : threaded ? (
-					threads.slice(0, visibleRows).map((thread) => (
-						<li key={thread.threadKey}>
-							{/* A single-message "conversation" is just a message — the
-							    thread chrome (expander, count, "1 message" meta) forced a
-							    click-to-expand + click-to-open double step (owner report
-							    2026-07-18). */}
-							{thread.count === 1 ? (
-								<MessageRow
-									message={thread.latest}
-									now={now}
-									active={thread.latest.id === activeId}
-									onSelect={() => onSelect(thread.latest.id)}
-								/>
-							) : (
-								<ThreadRow
-									thread={thread}
-									now={now}
-									activeId={activeId}
-									expanded={expandedThreads.has(thread.threadKey)}
-									onToggleExpand={() => onToggleThreadExpand(thread.threadKey)}
-									onSelect={onSelect}
-								/>
-							)}
-						</li>
-					))
-				) : (
-					messages.slice(0, visibleRows).map((message) => (
-						<li key={message.id}>
-							<MessageRow
-								message={message}
-								now={now}
-								active={message.id === activeId}
-								onSelect={() => onSelect(message.id)}
-							/>
-						</li>
-					))
-				)}
-			</ul>
-			{showFooter ? (
+			<div className="mb-list__items">
+				<FancyGrid config={config} />
+			</div>
+			{!empty && onLoadOlder !== undefined ? (
 				<div className="mb-list__footer">
-					{hiddenLocal > 0 ? (
-						<button
-							type="button"
-							className="bs-btn bs-btn--sm bs-btn--secondary"
-							onClick={() => setVisibleRows((v) => v + PAGE_SIZE)}
-						>
-							{t("list.older.reveal")}
-						</button>
-					) : olderExhausted ? (
-						<span className="mb-list__footer-done">{t("list.older.done")}</span>
-					) : onLoadOlder !== undefined ? (
+					{olderExhausted ? (
+						<span className="mb-list__footer-done">{translate("list.older.done")}</span>
+					) : (
 						<button
 							type="button"
 							className="bs-btn bs-btn--sm bs-btn--secondary"
 							onClick={onLoadOlder}
 							disabled={loadingOlder === true}
 						>
-							{loadingOlder === true ? t("list.older.loading") : t("list.older.load")}
+							{loadingOlder === true ? translate("list.older.loading") : translate("list.older.load")}
 						</button>
-					) : null}
+					)}
 				</div>
 			) : null}
 		</div>

@@ -72,7 +72,6 @@
   "list.empty.title": "No messages",
   "list.empty.blurb": "Mail for this folder will appear here once it syncs.",
   "list.empty.errorBlurb": "The last sync failed — fix the account connection, then sync again.",
-  "list.older.reveal": "Show older messages",
   "list.older.load": "Load older mail",
   "list.older.loading": "Loading older mail…",
   "list.older.done": "All mail loaded",

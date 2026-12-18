@@ -72,7 +72,6 @@
   "list.empty.title": "Keine Nachrichten",
   "list.empty.blurb": "Mail für diesen Ordner erscheint hier, sobald sie synchronisiert wird.",
   "list.empty.errorBlurb": "Die letzte Synchronisierung ist fehlgeschlagen — behebe die Kontoverbindung und synchronisiere dann erneut.",
-  "list.older.reveal": "Ältere Nachrichten anzeigen",
   "list.older.load": "Ältere Mail laden",
   "list.older.loading": "Ältere Mail wird geladen…",
   "list.older.done": "Alle Mail geladen",
