@@ -25,3 +25,30 @@ export function useFirstMedia(entity: EntityRow, enabled: boolean): string | nul
 		enabled ? (current.read(entity.id, entity.updatedAt) ?? null) : null,
 	);
 }
+
+/** The first body image of `entity` without subscribing; queues the load. */
+export function readFirstMedia(entity: EntityRow): string | null {
+	return cache.read(entity.id, entity.updatedAt) ?? null;
+}
+
+let firstMediaVersion = 0;
+const bumpVersion = (): number => {
+	firstMediaVersion += 1;
+	return firstMediaVersion;
+};
+
+/** A number that changes each time a first-media lookup resolves, so a
+ *  consumer that reads covers outside React (`readFirstMedia`) re-reads. */
+export function useFirstMediaVersion(enabled: boolean): number {
+	const current = cache;
+	return useSyncExternalStore(
+		enabled
+			? (listener) =>
+					current.subscribe(() => {
+						bumpVersion();
+						listener();
+					})
+			: noopSubscribe,
+		() => (enabled ? firstMediaVersion : 0),
+	);
+}

@@ -1,0 +1,144 @@
+import { stubGridLayout } from "@brainstorm-os/sdk/fancy-grid/testing";
+// @vitest-environment jsdom
+import { BrainstormMenuProvider } from "@brainstorm-os/sdk/menus";
+import { act } from "react";
+import { type Root, createRoot } from "react-dom/client";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import type { EntityRow } from "../logic/in-memory-entities";
+import { type ListView, ListViewKind } from "../types/list-view";
+import { DatabaseGrid, type DatabaseGridProps } from "./database-grid";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+let restore: () => void = () => {};
+beforeAll(() => {
+	restore = stubGridLayout();
+	Element.prototype.scrollTo ??= () => {};
+	Element.prototype.scrollIntoView ??= () => {};
+	if (!("ResizeObserver" in globalThis)) {
+		(globalThis as { ResizeObserver?: unknown }).ResizeObserver = class {
+			observe() {}
+			unobserve() {}
+			disconnect() {}
+		};
+	}
+});
+afterAll(() => restore());
+
+function row(id: string, name: string, extra: Record<string, unknown> = {}): EntityRow {
+	return {
+		id,
+		type: "brainstorm/Object/v1",
+		properties: { name, ...extra },
+		createdAt: 1,
+		updatedAt: 1,
+		deletedAt: null,
+	};
+}
+
+const gridView: ListView = {
+	id: "view_1",
+	listId: "list_1",
+	name: "All",
+	icon: null,
+	kind: ListViewKind.Grid,
+	filters: null,
+	sorts: [],
+	groupBy: null,
+	coverProperty: null,
+	cardSubtitleProperty: null,
+	columns: [{ propertyId: "note", visible: true }],
+	defaultTypeUrl: null,
+	defaultTemplate: null,
+	pageSize: 50,
+	layoutOptions: { rowHeight: "comfortable", showRowNumbers: false, pinFirstColumn: true },
+};
+
+let root: Root | null = null;
+let host: HTMLElement | null = null;
+
+afterEach(() => {
+	act(() => root?.unmount());
+	host?.remove();
+	root = null;
+	host = null;
+});
+
+function mount(overrides: Partial<DatabaseGridProps> = {}): DatabaseGridProps {
+	const rows = [row("a", "Alpha", { note: "one" }), row("b", "Beta", { note: "two", locked: true })];
+	const props: DatabaseGridProps = {
+		view: gridView,
+		rows,
+		allRows: rows,
+		links: [],
+		catalog: [],
+		dictionaries: {},
+		displayName: (key) => key,
+		selectedIds: new Set(),
+		pendingTitleEditId: null,
+		onPendingTitleEditHandled: vi.fn(),
+		manualOrder: true,
+		emptyState: null,
+		onViewChange: vi.fn(),
+		onWrite: vi.fn(),
+		onRejected: vi.fn(),
+		onSelectionChange: vi.fn(),
+		onCurrentChange: vi.fn(),
+		onOpen: vi.fn(),
+		onReorder: vi.fn(),
+		recordMenu: vi.fn(() => null),
+		dragItems: vi.fn(() => []),
+		...overrides,
+	};
+	host = document.createElement("div");
+	document.body.append(host);
+	root = createRoot(host);
+	act(() =>
+		root?.render(
+			<BrainstormMenuProvider>
+				<DatabaseGrid {...props} />
+			</BrainstormMenuProvider>,
+		),
+	);
+	return props;
+}
+
+describe("DatabaseGrid", () => {
+	it("draws the view's rows with the record handle carrying the entity id", () => {
+		mount();
+		const handles = [...document.querySelectorAll<HTMLElement>(".db-grid__handle")];
+		expect(handles.map((h) => h.dataset.entityId)).toEqual(["a", "b"]);
+		expect(document.body.textContent).toContain("Alpha");
+		expect(document.body.textContent).toContain("Beta");
+	});
+
+	it("does not rewrite the saved view just by mounting it", () => {
+		const props = mount();
+		expect(props.onViewChange).not.toHaveBeenCalled();
+	});
+
+	it("opens the shared object menu on right-click of one record", () => {
+		const props = mount();
+		const cell = [...document.querySelectorAll<HTMLElement>("[role='gridcell'], .fg-cell")].find(
+			(el) => el.textContent?.includes("Alpha"),
+		);
+		expect(cell).toBeDefined();
+		act(() => {
+			cell?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+		});
+		expect(props.recordMenu).toHaveBeenCalledWith([expect.objectContaining({ id: "a" })]);
+	});
+
+	it("reports a row click as the current record", () => {
+		const props = mount();
+		const cell = [...document.querySelectorAll<HTMLElement>("[role='gridcell'], .fg-cell")].find(
+			(el) => el.textContent?.includes("Beta"),
+		);
+		act(() => {
+			cell?.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+			cell?.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, cancelable: true }));
+			cell?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+		});
+		expect(props.onCurrentChange).toHaveBeenCalledWith("b");
+	});
+});

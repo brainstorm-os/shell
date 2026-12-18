@@ -26,6 +26,9 @@ export function appBuildConfig(appDir: string) {
 	return {
 		root: resolve(appDir, "src"),
 		base: "./",
+		// `@react-fancy-grid/core/layouts` code-splits its graph view, which starts
+		// a module worker; Rollup cannot emit a split build as an IIFE worker.
+		worker: { format: "es" },
 		build: {
 			outDir: resolve(appDir, "dist"),
 			emptyOutDir: true,

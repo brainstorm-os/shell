@@ -4414,3 +4414,75 @@ body.is-resizing .dbv-tl__labels-resize {
 	content: "→ ";
 	color: var(--text-faint, var(--text-dim));
 }
+
+/* ── Data grid (Grid-4) ─────────────────────────────────────────────────
+ * The grid fills the stage body and scrolls inside itself, so the body
+ * stops scrolling and lays the selection bar above the grid. */
+
+.db-stage__body:has(> .db-grid) {
+	display: flex;
+	flex-direction: column;
+	overflow: hidden;
+}
+
+.db-grid {
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: column;
+	min-height: 0;
+	min-width: 0;
+}
+
+.db-grid > .fg-root {
+	flex: 1 1 auto;
+	min-height: 0;
+}
+
+.db-grid[data-drop-over="true"] {
+	outline: 2px solid var(--accent);
+	outline-offset: -2px;
+}
+
+.db-grid__handle {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-1);
+}
+
+.db-grid__grip {
+	display: inline-flex;
+	color: var(--text-dim);
+	cursor: grab;
+	opacity: 0;
+	transition: opacity var(--motion-duration-fast, 120ms) ease;
+}
+
+.db-grid__handle:hover .db-grid__grip,
+.db-grid__grip:focus-visible,
+.db-grid__handle[data-dragging="true"] .db-grid__grip {
+	opacity: 1;
+}
+
+.db-grid__icon:empty {
+	display: none;
+}
+
+.db-grid__calendar-entry {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-1);
+	min-width: 0;
+}
+
+.db-grid__calendar-dot {
+	flex: 0 0 auto;
+	width: 8px;
+	height: 8px;
+	border-radius: 50%;
+}
+
+.db-grid__calendar-title {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
