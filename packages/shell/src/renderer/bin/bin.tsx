@@ -11,16 +11,28 @@
  */
 
 import { ConfirmKind } from "@brainstorm-os/sdk-types";
-import { Orientation, useCompositeKeyboard, useFocusTrap } from "@brainstorm-os/sdk/a11y";
-import { useVirtualizer } from "@tanstack/react-virtual";
+import { useFocusTrap } from "@brainstorm-os/sdk/a11y";
+import { presets } from "@react-fancy-grid/core/grid";
+import {
+	type GridConfig,
+	type GridCtx,
+	GridHeight,
+	HeaderClick,
+	Pin,
+	PropertyKind,
+	SelectionMode,
+	SourceKind,
+	defineGrid,
+} from "@react-fancy-grid/core/types";
 import { motion } from "framer-motion";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { BinItem } from "../../preload/bin-types";
 import { UNPLACED_ICON_POSITION } from "../../shared/dashboard-icon-grid";
 import { ShellSurfaceId, shellSurfacePinIconId } from "../dashboard/shell-surfaces";
 import { t } from "../i18n/t";
 import { Button, ButtonVariant } from "../ui/button";
-import { Checkbox, CheckboxGlyph } from "../ui/checkbox";
 import { ConfirmVariant, confirm } from "../ui/confirm";
+import { DataGrid, rowShortcuts } from "../ui/data-grid";
 import { EntityIcon } from "../ui/entity-icon";
 import { Icon, IconName } from "../ui/icon";
 import { IconButton, IconButtonSize } from "../ui/icon-button";
@@ -51,22 +63,129 @@ function deletedWhen(at: number): string {
 	return rtf.format(-Math.round(diffMs / 1000), "second");
 }
 
-/** Fixed row pitch — sized a few px above the rendered row's content height
- *  (a 20px EntityIcon next to a `--text-size-md` name + `--text-size-sm` meta
- *  line, `--space-0_5` apart, inside `--space-2` vertical padding ≈ 52px) so a
- *  small gap separates rows. Pinned by visual inspection on the live shell; if
- *  the row layout changes, re-measure. */
-const BIN_ROW_HEIGHT = 56;
+const BIN_ROW_HEIGHT = 44;
+const ROW_ACTIONS_WIDTH = 76;
+
+type BinGridHandlers = {
+	busyId: string | null;
+	onRestore: (item: BinItem) => void;
+	onPurge: (item: BinItem) => void;
+	onRestoreMany: (ids: string[], ctx: GridCtx<BinItem>) => void;
+	onPurgeMany: (ids: string[], ctx: GridCtx<BinItem>) => void;
+	onSelectionChange: (ids: string[]) => void;
+};
+
+/**
+ * The deleted objects as a sortable table: checkbox selection with a
+ * Restore / Delete-forever selection bar, per-row actions in a pinned end
+ * column, and the active row's verbs on the registry chords
+ * (`shell/bin.restore`, `shell/bin.purge`).
+ */
+export function binGridConfig(items: BinItem[], handlers: BinGridHandlers): GridConfig<BinItem> {
+	const { busyId, onRestore, onPurge } = handlers;
+	const byId = (recordId: string, ctx: GridCtx<BinItem>) => ctx.getRecord(recordId);
+	return defineGrid<BinItem>({
+		...presets.staticTable<BinItem>({
+			features: {
+				cellNavigation: true,
+				rowSelection: { mode: SelectionMode.Multiple, checkboxColumn: true },
+				sorting: { headerClick: HeaderClick.Sort, multi: false },
+			},
+			chrome: {
+				height: GridHeight.Auto,
+				maxHeight: "min(520px, calc(100vh - 220px))",
+				metrics: {
+					rowHeights: { short: BIN_ROW_HEIGHT, medium: BIN_ROW_HEIGHT, tall: BIN_ROW_HEIGHT },
+				},
+				selectionBar: {
+					actions: [
+						{ id: "restore", label: t("shell.bin.restore"), onClick: handlers.onRestoreMany },
+						{ id: "purge", label: t("shell.bin.purge"), danger: true, onClick: handlers.onPurgeMany },
+					],
+				},
+			},
+		}),
+		id: "shell-bin",
+		properties: [
+			{
+				key: "title",
+				kind: PropertyKind.Text,
+				name: t("shell.bin.col.name"),
+				primary: true,
+				width: { flex: 1, min: 200 },
+				cell: {
+					render: (title: string, item) => (
+						<span className="bin__row-name">
+							<EntityIcon icon={item.icon} size={20} className="bin__row-icon" />
+							<span className="bin__row-title" title={title}>
+								{title}
+							</span>
+						</span>
+					),
+				},
+			},
+			{
+				key: "deletedAt",
+				kind: PropertyKind.Custom,
+				name: t("shell.bin.col.deleted"),
+				width: { default: 160 },
+				compare: (a: number, b: number) => a - b,
+				cell: {
+					render: (at: number) => <span className="bin__row-meta">{deletedWhen(at)}</span>,
+					format: deletedWhen,
+				},
+			},
+			{
+				key: "actions",
+				kind: PropertyKind.Custom,
+				name: t("shell.bin.col.actions"),
+				pin: Pin.End,
+				width: { default: ROW_ACTIONS_WIDTH },
+				getValue: (item) => item,
+				cell: {
+					render: (item: BinItem) => (
+						<span className="bin__row-actions">
+							<IconButton
+								icon={IconName.Restore}
+								label={t("shell.bin.restoreAria", { title: item.title })}
+								onClick={() => onRestore(item)}
+								disabled={busyId === item.id}
+								tabIndex={-1}
+							/>
+							<IconButton
+								icon={IconName.Trash}
+								label={t("shell.bin.purgeAria", { title: item.title })}
+								onClick={() => onPurge(item)}
+								disabled={busyId === item.id}
+								tabIndex={-1}
+							/>
+						</span>
+					),
+				},
+			},
+		],
+		source: { kind: SourceKind.Memory, records: items, getId: (item) => item.id, readonly: true },
+		views: { initial: [{ id: "bin", name: t("shell.bin.title") }] },
+		keyboard: {
+			onKeyDown: rowShortcuts<BinItem>([
+				{ id: "shell/bin.restore", run: (id, ctx) => withItem(byId(id, ctx), onRestore) },
+				{ id: "shell/bin.purge", run: (id, ctx) => withItem(byId(id, ctx), onPurge) },
+				{ id: "shell/bin.purge.backspace", run: (id, ctx) => withItem(byId(id, ctx), onPurge) },
+			]),
+		},
+		lifecycle: { onSelectionChange: handlers.onSelectionChange },
+	});
+}
+
+function withItem(item: BinItem | undefined, run: (item: BinItem) => void): void {
+	if (item) run(item);
+}
 
 export function Bin({ onClose }: BinProps) {
 	const { items, loading, restore, purge, restoreMany, purgeMany, empty } = useBin();
 	const [busyId, setBusyId] = useState<string | null>(null);
-	const [selected, setSelected] = useState(0);
-	// Multi-select set, keyed by entity id so it survives re-indexing as rows
-	// restore / purge out from under it (the cursor is the separate `selected`).
-	const [checkedIds, setCheckedIds] = useState<ReadonlySet<string>>(() => new Set());
-	const scrollRef = useRef<HTMLDivElement | null>(null);
-	const listRef = useRef<HTMLUListElement | null>(null);
+	const [selectedCount, setSelectedCount] = useState(0);
+	const bodyRef = useRef<HTMLDivElement | null>(null);
 
 	// 9.19.2 — the Bin can be pinned to the dashboard as a shell-surface
 	// tile (a preset over the 7.13 pin mechanism). Reuses the existing
@@ -105,109 +224,50 @@ export function Bin({ onClose }: BinProps) {
 
 	const count = items?.length ?? 0;
 
-	const virtualizer = useVirtualizer({
-		count,
-		getScrollElement: () => scrollRef.current,
-		estimateSize: () => BIN_ROW_HEIGHT,
-		getItemKey: (index) => items?.[index]?.id ?? index,
-		overscan: 8,
-	});
-
-	// Keep the keyboard cursor in range as items restore/purge out from under it.
-	useEffect(() => {
-		setSelected((prev) => (count === 0 ? -1 : Math.min(Math.max(prev, 0), count - 1)));
-	}, [count]);
-
-	// Drop checked ids that have left the Bin (restored / purged elsewhere) so a
-	// stale id can't linger in the selection or skew the count.
-	useEffect(() => {
-		if (!items) return;
-		setCheckedIds((prev) => {
-			if (prev.size === 0) return prev;
-			const live = new Set<string>();
-			for (const item of items) if (prev.has(item.id)) live.add(item.id);
-			return live.size === prev.size ? prev : live;
-		});
-	}, [items]);
-
-	// Indices feed the listbox's `aria-selected`; the id-keyed set is the source
-	// of truth. `checkedItems` is the present, ordered selection for batch verbs.
-	const selectedIndices = useMemo(() => {
-		const set = new Set<number>();
-		if (items) items.forEach((item, index) => checkedIds.has(item.id) && set.add(index));
-		return set;
-	}, [items, checkedIds]);
-	const checkedItems = useMemo(
-		() => (items ?? []).filter((item) => checkedIds.has(item.id)),
-		[items, checkedIds],
-	);
-	const checkedCount = checkedItems.length;
-	const allChecked = count > 0 && checkedCount === count;
-	const someChecked = checkedCount > 0 && checkedCount < count;
-
-	const toggleChecked = useCallback((id: string) => {
-		setCheckedIds((prev) => {
-			const next = new Set(prev);
-			next.has(id) ? next.delete(id) : next.add(id);
-			return next;
-		});
-	}, []);
-	const toggleCheckedIndex = useCallback(
-		(index: number) => {
-			const item = items?.[index];
-			if (item) toggleChecked(item.id);
-		},
-		[items, toggleChecked],
-	);
-	const clearChecked = useCallback(() => setCheckedIds(new Set()), []);
-	const toggleAll = useCallback(() => {
-		setCheckedIds((prev) =>
-			items && prev.size < items.length ? new Set(items.map((item) => item.id)) : new Set(),
-		);
-	}, [items]);
-
 	const onRestore = useCallback(
-		async (id: string, title: string) => {
-			setBusyId(id);
+		async (item: BinItem) => {
+			if (busyId === item.id) return;
+			setBusyId(item.id);
 			try {
-				if (await restore(id)) {
+				if (await restore(item.id)) {
 					pushToast({
 						kind: ToastKind.Success,
 						title: t("shell.bin.restoredToast.title"),
-						body: t("shell.bin.restoredToast.body", { title }),
+						body: t("shell.bin.restoredToast.body", { title: item.title }),
 					});
 				}
 			} finally {
 				setBusyId(null);
 			}
 		},
-		[restore],
+		[restore, busyId],
 	);
 
 	const onPurge = useCallback(
-		async (id: string, title: string) => {
+		async (item: BinItem) => {
+			if (busyId === item.id) return;
 			const accepted = await confirm({
-				title: t("shell.bin.purgeConfirm.title", { title }),
-				body: t("shell.bin.purgeConfirm.body", { title }),
+				title: t("shell.bin.purgeConfirm.title", { title: item.title }),
+				body: t("shell.bin.purgeConfirm.body", { title: item.title }),
 				confirmLabel: t("shell.bin.purge"),
 				confirmVariant: ConfirmVariant.Destructive,
 				kind: ConfirmKind.PurgeFromBin,
 			});
 			if (!accepted) return;
-			setBusyId(id);
+			setBusyId(item.id);
 			try {
-				if (await purge(id)) {
+				if (await purge(item.id)) {
 					pushToast({
 						kind: ToastKind.Success,
 						title: t("shell.bin.purgedToast.title"),
-						body: title,
+						body: item.title,
 					});
 				}
 			} finally {
 				setBusyId(null);
 			}
 		},
-		[purge],
+		[purge, busyId],
 	);
 
 	const onEmpty = async () => {
@@ -229,41 +289,72 @@ export function Bin({ onClose }: BinProps) {
 		}
 	};
 
-	const onRestoreChecked = useCallback(async () => {
-		const ids = checkedItems.map((item) => item.id);
-		if (ids.length === 0) return;
-		const restored = await restoreMany(ids);
-		clearChecked();
-		if (restored > 0) {
-			pushToast({
-				kind: ToastKind.Success,
-				title: t("shell.bin.restoredManyToast.title"),
-				body: t("shell.bin.restoredManyToast.body", { count: restored }),
-			});
-		}
-	}, [checkedItems, restoreMany, clearChecked]);
+	// The grid's selection can outlive a row restored or purged elsewhere; the
+	// batch verbs act only on ids still in the Bin, in Bin order.
+	const liveIds = useCallback(
+		(ids: readonly string[]) => {
+			const wanted = new Set(ids);
+			return (items ?? []).filter((item) => wanted.has(item.id)).map((item) => item.id);
+		},
+		[items],
+	);
 
-	const onPurgeChecked = useCallback(async () => {
-		const ids = checkedItems.map((item) => item.id);
-		if (ids.length === 0) return;
-		const accepted = await confirm({
-			title: t("shell.bin.purgeManyConfirm.title", { count: ids.length }),
-			body: t("shell.bin.purgeManyConfirm.body", { count: ids.length }),
-			confirmLabel: t("shell.bin.purge"),
-			confirmVariant: ConfirmVariant.Destructive,
-			kind: ConfirmKind.PurgeFromBin,
-		});
-		if (!accepted) return;
-		const purged = await purgeMany(ids);
-		clearChecked();
-		if (purged > 0) {
-			pushToast({
-				kind: ToastKind.Success,
-				title: t("shell.bin.purgedManyToast.title"),
-				body: t("shell.bin.purgedManyToast.body", { count: purged }),
+	const onRestoreMany = useCallback(
+		async (selection: string[], ctx: GridCtx<BinItem>) => {
+			const ids = liveIds(selection);
+			if (ids.length === 0) return;
+			const restored = await restoreMany(ids);
+			ctx.setSelection([]);
+			if (restored > 0) {
+				pushToast({
+					kind: ToastKind.Success,
+					title: t("shell.bin.restoredManyToast.title"),
+					body: t("shell.bin.restoredManyToast.body", { count: restored }),
+				});
+			}
+		},
+		[liveIds, restoreMany],
+	);
+
+	const onPurgeMany = useCallback(
+		async (selection: string[], ctx: GridCtx<BinItem>) => {
+			const ids = liveIds(selection);
+			if (ids.length === 0) return;
+			const accepted = await confirm({
+				title: t("shell.bin.purgeManyConfirm.title", { count: ids.length }),
+				body: t("shell.bin.purgeManyConfirm.body", { count: ids.length }),
+				confirmLabel: t("shell.bin.purge"),
+				confirmVariant: ConfirmVariant.Destructive,
+				kind: ConfirmKind.PurgeFromBin,
 			});
-		}
-	}, [checkedItems, purgeMany, clearChecked]);
+			if (!accepted) return;
+			const purged = await purgeMany(ids);
+			ctx.setSelection([]);
+			if (purged > 0) {
+				pushToast({
+					kind: ToastKind.Success,
+					title: t("shell.bin.purgedManyToast.title"),
+					body: t("shell.bin.purgedManyToast.body", { count: purged }),
+				});
+			}
+		},
+		[liveIds, purgeMany],
+	);
+
+	const onSelectionChange = useCallback((ids: string[]) => setSelectedCount(ids.length), []);
+
+	const config = useMemo(
+		() =>
+			binGridConfig(items ?? [], {
+				busyId,
+				onRestore: (item) => void onRestore(item),
+				onPurge: (item) => void onPurge(item),
+				onRestoreMany: (ids, ctx) => void onRestoreMany(ids, ctx),
+				onPurgeMany: (ids, ctx) => void onPurgeMany(ids, ctx),
+				onSelectionChange,
+			}),
+		[items, busyId, onRestore, onPurge, onRestoreMany, onPurgeMany, onSelectionChange],
+	);
 
 	// KBN-S-bin: trap focus inside the overlay (hand-rolled aria-modal, like
 	// Settings / Marketplace) and restore to the opener on close. Escape rides the
@@ -279,70 +370,15 @@ export function Bin({ onClose }: BinProps) {
 		openerLabel: "bin",
 	});
 
-	// KBN-S-bin: the deleted-objects list is a virtualized composite listbox.
-	// Focus stays on the list container and `aria-activedescendant` points at the
-	// active row (rows scroll in/out of the DOM, so roving tabindex can't hold
-	// focus). ↑/↓/Home/End move the cursor; Enter restores the active row; Delete /
-	// Backspace purges it. The per-row Restore/Purge buttons sit behind the row's
-	// cursor (`tabindex -1`) rather than as separate Tab stops, per the rung.
-	const restoreSelected = useCallback(
-		(index: number) => {
-			const item = items?.[index];
-			if (item && busyId !== item.id) void onRestore(item.id, item.title);
-		},
-		[items, busyId, onRestore],
-	);
-	const purgeSelected = useCallback(
-		(index: number) => {
-			const item = items?.[index];
-			if (item && busyId !== item.id) void onPurge(item.id, item.title);
-		},
-		[items, busyId, onPurge],
-	);
-	const { containerProps: listProps, getItemProps } = useCompositeKeyboard({
-		orientation: Orientation.Vertical,
-		count,
-		activeIndex: selected,
-		onActiveIndexChange: (index) => {
-			setSelected(index);
-			// Keep the active row rendered so its `aria-activedescendant` target
-			// exists and it's visible on keyboard nav. (Scroll-into-view itself is
-			// layout-dependent — verified on the perf CI, not jsdom.)
-			virtualizer.scrollToIndex(index);
-		},
-		onActivate: restoreSelected,
-		// Delete / Backspace purges the active row — the hook owns the raw key so
-		// this surface stays `e.key`-free.
-		onDelete: purgeSelected,
-		useAriaActiveDescendant: true,
-		// Multi-select: Space toggles the active row's checkbox; the listbox is
-		// `aria-multiselectable` and each row's `aria-selected` tracks the set.
-		multiselectable: true,
-		selectedIndices,
-		onToggleSelect: toggleCheckedIndex,
-	});
-
-	// Merge the hook's container ref with a local one so we can focus the list on
-	// open (the trap lands on the header pin button first; this parent effect runs
-	// after the trap's, so focusing the list here wins — arrows work immediately).
-	const setListRef = useCallback(
-		(el: HTMLUListElement | null) => {
-			listProps.ref(el);
-			listRef.current = el;
-		},
-		[listProps.ref],
-	);
-	// Focus the list the first time it renders (items arrive async, so a
-	// mount-only effect would fire while the list is still absent). `loading`
-	// flips false once `useBin` has the items; guard so we focus exactly once
-	// and don't steal focus back on every later count change (restore/purge).
-	const focusedListRef = useRef(false);
+	// Focus the grid the first time it renders (items arrive async, so a
+	// mount-only effect would fire while it is still absent), so the arrows work
+	// at once. This parent effect runs after the trap's, so it wins; it fires
+	// exactly once and never steals focus back on a later restore / purge.
+	const focusedGridRef = useRef(false);
 	useEffect(() => {
-		if (focusedListRef.current) return;
-		if (!loading && count > 0) {
-			listRef.current?.focus();
-			focusedListRef.current = true;
-		}
+		if (focusedGridRef.current || loading || count === 0) return;
+		bodyRef.current?.querySelector<HTMLElement>('[role="grid"]')?.focus();
+		focusedGridRef.current = true;
 	}, [loading, count]);
 
 	return (
@@ -374,14 +410,6 @@ export function Bin({ onClose }: BinProps) {
 			>
 				<header className="bin__header">
 					<div className="bin__header-titles">
-						{count > 0 ? (
-							<Checkbox
-								checked={allChecked}
-								indeterminate={someChecked}
-								onChange={toggleAll}
-								ariaLabel={t("shell.bin.selectAll")}
-							/>
-						) : null}
 						<h2 id="bin-title" className="bin__title">
 							{t("shell.bin.title")}
 						</h2>
@@ -407,7 +435,7 @@ export function Bin({ onClose }: BinProps) {
 						/>
 					</div>
 				</header>
-				<div className="bin__body" ref={scrollRef}>
+				<div className="bin__body" ref={bodyRef}>
 					{loading ? (
 						<p className="bin__state">{t("shell.common.loading")}</p>
 					) : count === 0 ? (
@@ -419,100 +447,14 @@ export function Bin({ onClose }: BinProps) {
 							<p className="bin__empty-hint">{t("shell.bin.emptyHint")}</p>
 						</div>
 					) : (
-						<ul
-							{...listProps}
-							ref={setListRef}
-							className="bin__list"
-							aria-label={t("shell.bin.title")}
-							style={{ height: virtualizer.getTotalSize() }}
-						>
-							{virtualizer.getVirtualItems().map((row) => {
-								const item = items?.[row.index];
-								if (!item) return null;
-								const place = {
-									height: row.size,
-									transform: `translateY(${row.start}px)`,
-								} as const;
-								const isChecked = checkedIds.has(item.id);
-								return (
-									<li
-										key={row.key}
-										{...getItemProps(row.index)}
-										className={isChecked ? "bin__row bin__row--checked" : "bin__row"}
-										style={place}
-									>
-										{/* Decorative selection mirror — the row owns the accessible name + selection; this button is aria-hidden + tabIndex=-1 (mouse convenience only), so the a11y audit exempts it automatically. */}
-										<button
-											type="button"
-											className="bin__row-check"
-											aria-hidden="true"
-											tabIndex={-1}
-											onClick={(event) => {
-												event.stopPropagation();
-												toggleChecked(item.id);
-											}}
-										>
-											<CheckboxGlyph checked={isChecked} />
-										</button>
-										<EntityIcon icon={item.icon} size={20} className="bin__row-icon" />
-										<div className="bin__row-text">
-											<span className="bin__row-title" title={item.title}>
-												{item.title}
-											</span>
-											<span className="bin__row-meta">
-												{t("shell.bin.deletedAt", { when: deletedWhen(item.deletedAt) })}
-											</span>
-										</div>
-										<div className="bin__row-actions">
-											<IconButton
-												icon={IconName.Restore}
-												label={t("shell.bin.restoreAria", { title: item.title })}
-												onClick={() => onRestore(item.id, item.title)}
-												disabled={busyId === item.id}
-												tabIndex={-1}
-											/>
-											<IconButton
-												icon={IconName.Trash}
-												label={t("shell.bin.purgeAria", { title: item.title })}
-												onClick={() => onPurge(item.id, item.title)}
-												disabled={busyId === item.id}
-												tabIndex={-1}
-											/>
-										</div>
-									</li>
-								);
-							})}
-						</ul>
+						<DataGrid config={config} className="bin__grid" data-testid="bin-grid" />
 					)}
 				</div>
-				{count > 0 ? (
+				{count > 0 && selectedCount === 0 ? (
 					<footer className="bin__footer">
-						{checkedCount > 0 ? (
-							<div className="bin__selection">
-								<div className="bin__selection-info">
-									<span>{t("shell.bin.selectedCount", { count: checkedCount })}</span>
-									<Button variant={ButtonVariant.Ghost} onClick={clearChecked}>
-										{t("shell.bin.clearSelection")}
-									</Button>
-								</div>
-								<div className="bin__selection-actions">
-									<Button
-										variant={ButtonVariant.Ghost}
-										iconLeft={IconName.Restore}
-										onClick={onRestoreChecked}
-									>
-										{t("shell.bin.restore")}
-									</Button>
-									<Button variant={ButtonVariant.Ghost} iconLeft={IconName.Trash} onClick={onPurgeChecked}>
-										{t("shell.bin.purge")}
-									</Button>
-								</div>
-							</div>
-						) : (
-							<Button variant={ButtonVariant.Ghost} iconLeft={IconName.Trash} onClick={onEmpty}>
-								{t("shell.bin.emptyBin")}
-							</Button>
-						)}
+						<Button variant={ButtonVariant.Ghost} iconLeft={IconName.Trash} onClick={onEmpty}>
+							{t("shell.bin.emptyBin")}
+						</Button>
 					</footer>
 				) : null}
 			</motion.div>

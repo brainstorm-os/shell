@@ -77,6 +77,13 @@ const DEFAULT_CHORDS: Record<string, string | null> = {
 	"editor/find.previous": "CmdOrCtrl+Shift+G",
 	"editor/find.close": "Escape",
 
+	// Bin (Grid-2) — the deleted-objects grid's active-row verbs, bound through
+	// `rowShortcuts` in `ui/data-grid.tsx`. Backspace is the purge chord's
+	// laptop twin (no forward Delete key).
+	"shell/bin.restore": "Enter",
+	"shell/bin.purge": "Delete",
+	"shell/bin.purge.backspace": "Backspace",
+
 	// Settings → Devices (10.5b — pairing UX). Component-scoped — not in
 	// the user-rebindable shell layer; declared here so the registry path
 	// is uniform and the cheatsheet can surface them later.

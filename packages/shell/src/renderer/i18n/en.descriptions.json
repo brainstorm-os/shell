@@ -19,7 +19,6 @@
   "shell.appGrid.openLabel": "Field label in the dashboard app grid (launcher): “Apps”.",
   "shell.appGrid.placeholder": "Input placeholder in the dashboard app grid (launcher): “Search apps…”.",
   "shell.appGrid.title": "Heading in the dashboard app grid (launcher): “All Apps”.",
-  "shell.bin.clearSelection": "Button that clears the current multi-select in the Bin (trash) overlay, deselecting all chosen objects. Imperative, very short.",
   "shell.bin.emptiedToast.body": "Toast body confirming the Bin was emptied, stating how many objects were permanently removed. {count} is the integer total removed; ICU plural picks the noun form.",
   "shell.bin.emptyConfirm.body": "Body of the empty-Bin confirmation dialog, stating how many objects will be permanently deleted. {count} is the integer object total in the Bin; ICU plural picks the noun form. Cautionary, not alarmist.",
   "shell.bin.purgeManyConfirm.body": "Body of the confirm dialog before permanently deleting the selected trashed objects. Warns the action is irreversible. {count} is the number selected; uses ICU plural.",
@@ -28,8 +27,6 @@
   "shell.bin.purgedManyToast.title": "Toast title confirming selected objects were permanently deleted from the Bin. Short.",
   "shell.bin.restoredManyToast.body": "Toast body after restoring selected objects out of the Bin back to their apps. {count} is how many; uses ICU plural with # as the count.",
   "shell.bin.restoredManyToast.title": "Toast title confirming selected objects were restored from the Bin. Short.",
-  "shell.bin.selectAll": "Button that selects every object currently shown in the Bin (trash) overlay. Imperative, very short.",
-  "shell.bin.selectedCount": "Count pill showing how many trashed objects are currently selected in the Bin. {count} is the number; uses ICU plural with # as the count.",
   "shell.common.loading": "Generic loading placeholder shown while a surface fetches its data. Brief, neutral.",
   "shell.dashboard.badge.count": "Screen-reader label for an app icon's unread badge: names the app and how many notifications it has. ICU plural on {count}.",
   "shell.dashboard.badge.dot": "Screen-reader label for an app icon's unread badge when the count is unknown — just says the app has unread activity. Very short.",
@@ -766,5 +763,8 @@
   "shell.settings.network.perApp.col.received": "Per-app egress table column header — bytes the app downloaded in the last 7 days. Past participle used as a noun.",
   "shell.settings.network.perApp.col.sent": "Per-app egress table column header — bytes the app uploaded in the last 7 days. Past participle used as a noun.",
   "shell.settings.network.perApp.col.lastSeen": "Per-app egress table column header — when the app last made a network request (a relative time such as '5 min ago').",
-  "shell.settings.network.recent.latencyValue": "Network requests table latency cell — the request's duration in milliseconds. {ms} is a whole number; keep the SI unit symbol 'ms'."
+  "shell.settings.network.recent.latencyValue": "Network requests table latency cell — the request's duration in milliseconds. {ms} is a whole number; keep the SI unit symbol 'ms'.",
+  "shell.bin.col.name": "Bin table column header — the deleted object's title. Noun.",
+  "shell.bin.col.deleted": "Bin table column header — when the object was moved to the Bin, shown as a relative time ('2 hours ago'). Past participle used as a column label.",
+  "shell.bin.col.actions": "Accessible name of the Bin table's trailing column of per-row Restore / Delete-forever buttons (the column shows no visible header). Noun, plural."
 }

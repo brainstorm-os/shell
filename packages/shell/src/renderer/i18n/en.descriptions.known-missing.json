@@ -357,7 +357,6 @@
   "shell.bin.empty",
   "shell.bin.emptyHint",
   "shell.bin.count",
-  "shell.bin.deletedAt",
   "shell.bin.pinToDashboard",
   "shell.bin.unpinFromDashboard",
   "shell.bin.restore",
