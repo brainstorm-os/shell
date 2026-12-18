@@ -2,7 +2,6 @@ import "@brainstorm-os/sdk/app-theme.css";
 import { initAnalytics } from "@brainstorm-os/sdk/analytics";
 import "@brainstorm-os/editor/editor.css";
 import "@brainstorm-os/sdk/count-badge.css";
-import "@react-fancy-grid/core/runtime.css";
 import "@brainstorm-os/sdk/fancy-grid.css";
 import { AppErrorBoundary } from "@brainstorm-os/sdk/error-boundary";
 import { BrainstormMenuProvider } from "@brainstorm-os/sdk/menus";

@@ -6,8 +6,6 @@
  * offers.
  */
 
-import { useFancyGridLocale, withBrainstormGrid } from "@brainstorm-os/sdk/fancy-grid";
-import { type AnchoredMenuItem, openAnchoredMenu } from "@brainstorm-os/sdk/object-menu";
 import {
 	type ExpansionConfig,
 	FancyGrid,
@@ -18,7 +16,10 @@ import {
 	SourceKind,
 	defineGrid,
 	presets,
-} from "@react-fancy-grid/core/grid";
+	useFancyGridLocale,
+	withBrainstormGrid,
+} from "@brainstorm-os/sdk/fancy-grid";
+import { type AnchoredMenuItem, openAnchoredMenu } from "@brainstorm-os/sdk/object-menu";
 import { type ReactNode, useMemo } from "react";
 
 const TRAILING_KEY = "trailing";

@@ -12,17 +12,10 @@
  */
 
 import {
-	openRecordOnEnter,
-	useFancyGridLocale,
-	useRecordStore,
-	withBrainstormGrid,
-} from "@brainstorm-os/sdk/fancy-grid";
-import type { OpenObjectMenuOptions } from "@brainstorm-os/sdk/object-menu";
-import { dndKitDrag } from "@react-fancy-grid/core/drag";
-import { EMPTY_GROUP } from "@react-fancy-grid/core/engine";
-import {
+	BoardView,
 	CardSize,
 	type DropTarget,
+	EMPTY_GROUP,
 	type FeaturesConfig,
 	type GridConfig,
 	GridHeight,
@@ -37,8 +30,13 @@ import {
 	type StoreSource,
 	ViewKind,
 	createFancyGrid,
-} from "@react-fancy-grid/core/grid";
-import { BoardView } from "@react-fancy-grid/core/layouts";
+	dndKitDrag,
+	openRecordOnEnter,
+	useFancyGridLocale,
+	useRecordStore,
+	withBrainstormGrid,
+} from "@brainstorm-os/sdk/fancy-grid";
+import type { OpenObjectMenuOptions } from "@brainstorm-os/sdk/object-menu";
 import {
 	type DragEvent as ReactDragEvent,
 	type ReactNode,

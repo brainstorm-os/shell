@@ -1,7 +1,6 @@
 import "@brainstorm-os/sdk/app-theme.css";
 import { initAnalytics } from "@brainstorm-os/sdk/analytics";
 import "@brainstorm-os/sdk/empty-state.css";
-import "@react-fancy-grid/core/runtime.css";
 import "@brainstorm-os/sdk/fancy-grid.css";
 import { AppErrorBoundary } from "@brainstorm-os/sdk/error-boundary";
 import { BrainstormMenuProvider, mountMenuHost } from "@brainstorm-os/sdk/menus";

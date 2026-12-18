@@ -12,7 +12,6 @@
  * The grid must sit under the `<BrainstormMenuProvider>` that `main.tsx` mounts.
  */
 
-import "@react-fancy-grid/core/runtime.css";
 import "@brainstorm-os/sdk/fancy-grid.css";
 import {
 	type RecordMenuResolver,

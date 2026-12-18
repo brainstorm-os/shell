@@ -10,15 +10,6 @@
 import { CountBadge, CountBadgeTone } from "@brainstorm-os/sdk/count-badge";
 import { EmptyState } from "@brainstorm-os/sdk/empty-state";
 import {
-	openRecordOnEnter,
-	useFancyGridLocale,
-	useRecordStore,
-	withBrainstormGrid,
-} from "@brainstorm-os/sdk/fancy-grid";
-import { type TFunction, plural } from "@brainstorm-os/sdk/i18n";
-import { Icon, IconName } from "@brainstorm-os/sdk/icon";
-import type { OpenObjectMenuOptions } from "@brainstorm-os/sdk/object-menu";
-import {
 	FancyGrid,
 	type GridConfig,
 	GridMenu,
@@ -27,7 +18,14 @@ import {
 	SourceKind,
 	ViewKind,
 	defineGrid,
-} from "@react-fancy-grid/core/grid";
+	openRecordOnEnter,
+	useFancyGridLocale,
+	useRecordStore,
+	withBrainstormGrid,
+} from "@brainstorm-os/sdk/fancy-grid";
+import { type TFunction, plural } from "@brainstorm-os/sdk/i18n";
+import { Icon, IconName } from "@brainstorm-os/sdk/icon";
+import type { OpenObjectMenuOptions } from "@brainstorm-os/sdk/object-menu";
 import { type ReactElement, useCallback, useMemo, useState } from "react";
 import type { MAILBOX_I18N } from "../i18n";
 import { useMailboxT } from "../i18n-hooks";

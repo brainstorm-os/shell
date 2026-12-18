@@ -27,15 +27,15 @@ import {
 } from "@brainstorm-os/sdk-types";
 import { formatRelativeDate } from "@brainstorm-os/sdk/date-formatters";
 import { EmptyState, EmptyStateTone } from "@brainstorm-os/sdk/empty-state";
-import type { TFunction } from "@brainstorm-os/sdk/i18n";
-import { Icon, IconName } from "@brainstorm-os/sdk/icon";
 import {
 	type ExpansionConfig,
 	PropertyKind,
 	type PropertySpec,
 	useGridSelector,
 	useGridStore,
-} from "@react-fancy-grid/core/grid";
+} from "@brainstorm-os/sdk/fancy-grid";
+import type { TFunction } from "@brainstorm-os/sdk/i18n";
+import { Icon, IconName } from "@brainstorm-os/sdk/icon";
 import { type ReactElement, useEffect, useMemo, useState } from "react";
 import { type AUTOMATIONS_I18N, type AutomationsI18nKey, plural, t } from "../i18n";
 import { useAutomationsT } from "../i18n-hooks";

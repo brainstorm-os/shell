@@ -15,9 +15,6 @@
 
 import type { StoredAsset } from "@brainstorm-os/sdk-types";
 import { StoredAssetKind } from "@brainstorm-os/sdk-types";
-import { useFancyGridLocale, withBrainstormGrid } from "@brainstorm-os/sdk/fancy-grid";
-import { Icon, IconName } from "@brainstorm-os/sdk/icon";
-import { Popover, PopoverSize } from "@brainstorm-os/sdk/popover";
 import {
 	Align,
 	FancyGrid,
@@ -28,7 +25,11 @@ import {
 	SourceKind,
 	defineGrid,
 	presets,
-} from "@react-fancy-grid/core/grid";
+	useFancyGridLocale,
+	withBrainstormGrid,
+} from "@brainstorm-os/sdk/fancy-grid";
+import { Icon, IconName } from "@brainstorm-os/sdk/icon";
+import { Popover, PopoverSize } from "@brainstorm-os/sdk/popover";
 import { type ReactElement, useEffect, useMemo, useState } from "react";
 import { plural, t } from "../i18n";
 import { useFilesT } from "../i18n-hooks";

@@ -6,8 +6,11 @@
  * several tag sections carries each of them.
  */
 
-import type { MultiSelectProperty, SelectOption } from "@brainstorm-os/sdk/fancy-grid";
-import { PropertyKind } from "@brainstorm-os/sdk/fancy-grid";
+import {
+	type MultiSelectProperty,
+	PropertyKind,
+	type SelectOption,
+} from "@brainstorm-os/sdk/fancy-grid";
 import { t } from "../../i18n/t";
 import type { CompiledSection, CompiledSurface } from "../../logic/compile-surface";
 import { dateKey } from "../../logic/date-buckets";

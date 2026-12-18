@@ -2,12 +2,12 @@ import { type ReminderDef, completeReminder, snoozeReminder } from "@brainstorm-
 import { openCalendarPopover } from "@brainstorm-os/sdk/calendar";
 import { formatRelativeDate, formatTime } from "@brainstorm-os/sdk/date-formatters";
 import { EmptyState, EmptyStateTone } from "@brainstorm-os/sdk/empty-state";
+import { PropertyKind, type PropertySpec } from "@brainstorm-os/sdk/fancy-grid";
 import type { TFunction } from "@brainstorm-os/sdk/i18n";
 import { Icon, IconName } from "@brainstorm-os/sdk/icon";
 import { MenuAlign } from "@brainstorm-os/sdk/menus";
 import { type AnchoredMenuItem, openAnchoredMenu } from "@brainstorm-os/sdk/object-menu";
 import { SelectMenu, type SelectMenuOption } from "@brainstorm-os/sdk/select-menu";
-import { PropertyKind, type PropertySpec } from "@react-fancy-grid/core/grid";
 import { type FormEvent, type ReactElement, useCallback, useMemo, useRef, useState } from "react";
 import { type AUTOMATIONS_I18N, type AutomationsI18nKey, t } from "../i18n";
 import { useAutomationsT } from "../i18n-hooks";

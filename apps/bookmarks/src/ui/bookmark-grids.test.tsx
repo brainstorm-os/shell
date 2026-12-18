@@ -1,11 +1,9 @@
 // @vitest-environment happy-dom
-import { createRecordStore } from "@brainstorm-os/sdk/fancy-grid";
+import { EMPTY_GROUP, GridStore, createRecordStore } from "@brainstorm-os/sdk/fancy-grid";
 import { stubGridLayout } from "@brainstorm-os/sdk/fancy-grid/testing";
 import { BrainstormMenuProvider } from "@brainstorm-os/sdk/menus";
 import { closeObjectMenu } from "@brainstorm-os/sdk/object-menu";
 import type { OpenObjectMenuOptions } from "@brainstorm-os/sdk/object-menu";
-import { EMPTY_GROUP } from "@react-fancy-grid/core/engine";
-import { GridStore } from "@react-fancy-grid/core/grid";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";

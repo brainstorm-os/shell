@@ -8,7 +8,6 @@
 
 import "@brainstorm-os/sdk/app-theme.css";
 import "@brainstorm-os/sdk/empty-state.css";
-import "@react-fancy-grid/core/runtime.css";
 import "@brainstorm-os/sdk/fancy-grid.css";
 import { setEditorHost } from "@brainstorm-os/editor";
 import { initAnalytics } from "@brainstorm-os/sdk/analytics";

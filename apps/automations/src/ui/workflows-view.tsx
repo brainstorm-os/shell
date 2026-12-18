@@ -1,8 +1,8 @@
 import type { AutomationsHostStatus } from "@brainstorm-os/sdk-types";
+import { PropertyKind, type PropertySpec } from "@brainstorm-os/sdk/fancy-grid";
 import type { TFunction } from "@brainstorm-os/sdk/i18n";
 import { Icon, IconName } from "@brainstorm-os/sdk/icon";
 import type { AnchoredMenuItem } from "@brainstorm-os/sdk/object-menu";
-import { PropertyKind, type PropertySpec } from "@react-fancy-grid/core/grid";
 import { type ReactElement, useCallback, useMemo } from "react";
 import { type AUTOMATIONS_I18N, plural, t } from "../i18n";
 import type { AutomationsI18nKey } from "../i18n";

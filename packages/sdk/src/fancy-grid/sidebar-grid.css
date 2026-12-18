@@ -6,7 +6,6 @@
  * Brings the package stylesheet and the theme bridge with it.
  */
 
-@import "@react-fancy-grid/core/runtime.css";
 @import "./fancy-grid.css";
 
 .bs-sidebar-grid {

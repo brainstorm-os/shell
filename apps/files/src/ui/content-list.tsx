@@ -17,6 +17,18 @@ import { DragPayloadKind } from "@brainstorm-os/sdk-types";
 import { CompositeHost, CompositeKey, Orientation, pickKeymap } from "@brainstorm-os/sdk/a11y";
 import { EmptyState } from "@brainstorm-os/sdk/empty-state";
 import {
+	CardSize,
+	GalleryView,
+	GridMenu,
+	GridView,
+	ListView,
+	PropertyKind,
+	type PropertySpec,
+	RowOpenTrigger,
+	SourceKind,
+	ViewKind,
+	createFancyGrid,
+	defineGrid,
 	useFancyGridLocale,
 	useRecordStore,
 	withBrainstormGrid,
@@ -31,18 +43,6 @@ import {
 import { ObjectMenuTrigger } from "@brainstorm-os/sdk/object-menu";
 import { useOsFileDrop } from "@brainstorm-os/sdk/os-file-drop";
 import { matchesChord } from "@brainstorm-os/sdk/shortcut";
-import {
-	CardSize,
-	GridMenu,
-	PropertyKind,
-	type PropertySpec,
-	RowOpenTrigger,
-	SourceKind,
-	ViewKind,
-	createFancyGrid,
-	defineGrid,
-} from "@react-fancy-grid/core";
-import { GalleryView, GridView, ListView } from "@react-fancy-grid/core/layouts";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { t } from "../i18n";
 import { useFilesT } from "../i18n-hooks";
