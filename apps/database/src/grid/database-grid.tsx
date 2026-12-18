@@ -35,8 +35,14 @@ import {
 	useDropTarget,
 } from "@brainstorm-os/sdk/object-dnd";
 import type { OpenObjectMenuOptions } from "@brainstorm-os/sdk/object-menu";
+import { useShortcut } from "@brainstorm-os/sdk/shortcut";
 import { dndKitDrag } from "@react-fancy-grid/core/drag";
-import { GridView, ListView as ListLayout, createFancyGrid } from "@react-fancy-grid/core/grid";
+import {
+	GridView,
+	ListView as ListLayout,
+	createFancyGrid,
+	storeOf,
+} from "@react-fancy-grid/core/grid";
 import {
 	BoardView,
 	CalendarView,
@@ -62,6 +68,8 @@ import {
 import "@react-fancy-grid/core/runtime.css";
 import "@brainstorm-os/sdk/fancy-grid.css";
 import {
+	type MouseEvent,
+	type PointerEvent,
 	type ReactElement,
 	type ReactNode,
 	useCallback,
@@ -287,11 +295,20 @@ function dependencySpec(
 function RecordHandle({
 	row,
 	dragItems,
+	onPress,
 }: {
 	row: EntityRow;
 	dragItems: (entity: EntityRow) => ObjectDragItem[];
+	onPress: (id: string) => void;
 }): ReactElement {
 	const { dragHandleProps, dragging } = useDragSource({ getItems: () => dragItems(row) });
+	// The drag session takes the pointer-down, so the grid never sees the
+	// press that would focus it and make the record current (0.2.0).
+	const onPointerDown = (event: PointerEvent<HTMLSpanElement>): void => {
+		dragHandleProps.onPointerDown(event);
+		event.currentTarget.closest<HTMLElement>('[tabindex="0"]')?.focus({ preventScroll: true });
+		onPress(row.id);
+	};
 	return (
 		<span
 			className="db-grid__handle"
@@ -305,6 +322,7 @@ function RecordHandle({
 				aria-label={t("brainstorm.database.grid.dragObject", { name: entityTitle(row) })}
 				data-bs-tooltip={t("brainstorm.database.grid.dragObject", { name: entityTitle(row) })}
 				{...dragHandleProps}
+				onPointerDown={onPointerDown}
 			>
 				<Icon name={IconName.DragHandle} size={14} />
 			</span>
@@ -505,8 +523,6 @@ export function DatabaseGrid(props: DatabaseGridProps): ReactElement {
 			view.kind === ListViewKind.Gallery ? (view.layoutOptions as GalleryLayoutOptions) : null;
 		const calendarLayout =
 			view.kind === ListViewKind.Calendar ? (view.layoutOptions as CalendarLayoutOptions) : null;
-		const chartLayout =
-			view.kind === ListViewKind.Chart ? (view.layoutOptions as ChartLayoutOptions) : null;
 		const colourSpec = calendarLayout?.colorBy
 			? specs.specs.find((s) => s.key === calendarLayout.colorBy)
 			: undefined;
@@ -634,7 +650,7 @@ export function DatabaseGrid(props: DatabaseGridProps): ReactElement {
 					getRecordIcon: (row, ctx) => {
 						ctxRef.current = ctx;
 						return listLayout?.showIcon === false ? null : (
-							<RecordHandle row={row} dragItems={dragItems} />
+							<RecordHandle row={row} dragItems={dragItems} onPress={(id) => ctx.setCurrentRecord(id)} />
 						);
 					},
 					metrics: {
@@ -706,6 +722,19 @@ export function DatabaseGrid(props: DatabaseGridProps): ReactElement {
 		ctx.setSelection(selectedIds.size <= 1 ? [] : [...selectedIds]);
 	}, [selectedIds]);
 
+	// fancy-grid 0.2.0 leaves the keyboard cursor where it was when the
+	// current record changes from outside (inspector prev / next, a click
+	// the host turned into a selection); the next arrow would start there.
+	useEffect(() => {
+		const ctx = ctxRef.current;
+		if (!ctx || !currentId || ctx.activeCell?.recordId === currentId) return;
+		if (!ctx.getRecord(currentId)) return;
+		ctx.setActiveCell({
+			recordId: currentId,
+			key: ctx.activeCell?.key ?? ctx.columns[0]?.key ?? TITLE_COLUMN_ID,
+		});
+	}, [currentId]);
+
 	const pendingTitleEditId = props.pendingTitleEditId;
 	// biome-ignore lint/correctness/useExhaustiveDependencies: a fresh record arrives with a later rows array; retry then.
 	useEffect(() => {
@@ -730,6 +759,18 @@ export function DatabaseGrid(props: DatabaseGridProps): ReactElement {
 	});
 
 	const hostRef = useRef<HTMLDivElement | null>(null);
+	// 0.2.0 does nothing on Enter over a cell it cannot edit; open the record.
+	useShortcut(
+		"Enter",
+		() => {
+			const ctx = ctxRef.current;
+			const id = ctx?.activeCell?.recordId ?? ctx?.currentRecordId ?? null;
+			if (!ctx || ctx.editingCell || !id) return;
+			const row = byId.get(id);
+			if (row) onOpen(row);
+		},
+		{ target: { kind: "scope", ref: hostRef } },
+	);
 	const groupAt = useCallback((point: { x: number; y: number }): string | null => {
 		const host = hostRef.current;
 		if (!host || typeof document === "undefined") return null;
@@ -745,9 +786,28 @@ export function DatabaseGrid(props: DatabaseGridProps): ReactElement {
 		[boardDrop.dropRef],
 	);
 
+	// 0.2.0 ignores a modified click on a row; it extends the selection here,
+	// the way the old views did (Cmd / Ctrl toggles, Shift selects a range).
+	const onModifiedClick = (event: MouseEvent<HTMLDivElement>): void => {
+		const ctx = ctxRef.current;
+		if (!ctx || event.button !== 0) return;
+		if (!(event.metaKey || event.ctrlKey || event.shiftKey)) return;
+		const target = event.target as Element;
+		if (target.closest("[data-fg-interactive], .fg-gutter, input, button, [contenteditable]")) return;
+		const lineId = target.closest<HTMLElement>("[data-line]")?.dataset.line;
+		const store = storeOf(ctx);
+		const line = lineId ? store.lineOf({ recordId: "", lineId }) : undefined;
+		if (!line) return;
+		if (ctx.selection.length === 0 && currentId && currentId !== line.recordId)
+			ctx.setSelection([currentId]);
+		store.toggleSelection(line.recordId, event.shiftKey);
+	};
+
 	return (
+		// biome-ignore lint/a11y/useKeyWithClickEvents: the grid owns the keyboard; Space / Shift+arrows select there.
 		<div
 			ref={setHost}
+			onClick={onModifiedClick}
 			className="db-grid"
 			data-view-kind={view.kind}
 			data-drop-over={boardDrop.isOver ? "true" : undefined}

@@ -165,4 +165,26 @@ describe("DatabaseGrid", () => {
 		expect(document.querySelector("[data-record='a']")).not.toBeNull();
 		expect(props.onViewChange).not.toHaveBeenCalled();
 	});
+
+	it("Cmd-click adds a row to the selection (0.2.0 ignores modified clicks)", () => {
+		const props = mount();
+		const cell = [...document.querySelectorAll<HTMLElement>("[role='gridcell'], .fg-cell")].find(
+			(el) => el.textContent?.includes("Beta"),
+		);
+		act(() => {
+			cell?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, metaKey: true }));
+		});
+		expect(props.onSelectionChange).toHaveBeenLastCalledWith(["b"]);
+	});
+
+	it("Enter on a row it cannot edit opens the record", () => {
+		const props = mount({ selectedIds: new Set(["b"]) });
+		const root = document.querySelector<HTMLElement>(".db-grid [tabindex='0']");
+		act(() => {
+			root?.dispatchEvent(
+				new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
+			);
+		});
+		expect(props.onOpen).toHaveBeenCalledWith(expect.objectContaining({ id: "b" }));
+	});
 });
