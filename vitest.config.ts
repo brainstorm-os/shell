@@ -274,6 +274,11 @@ export default defineConfig({
 				"packages/sdk/src/contributed-actions/index.ts",
 			),
 			// `.css` before the bare JS alias (same ordering rule as above).
+			"@brainstorm-os/sdk/fancy-grid.css": resolve(
+				__dirname,
+				"packages/sdk/src/fancy-grid/fancy-grid.css",
+			),
+			"@brainstorm-os/sdk/fancy-grid": resolve(__dirname, "packages/sdk/src/fancy-grid/index.ts"),
 			"@brainstorm-os/sdk/menus.css": resolve(__dirname, "packages/sdk/src/menus/menus.css"),
 			"@brainstorm-os/sdk/menus": resolve(__dirname, "packages/sdk/src/menus/index.ts"),
 			// `.css` must precede the bare `…/tooltip` (JS) alias — the prefix
