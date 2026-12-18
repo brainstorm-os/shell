@@ -57,8 +57,8 @@ test.describe("notes entity drop (B11.8)", () => {
 				const editable = notes.locator(".notes__contenteditable").first();
 				await editable.waitFor({ state: "visible", timeout: 20_000 });
 
-				// Sidebar rows advertise themselves as draggable.
-				await expect(notes.locator(".notes__sidebar-item[draggable='true']").first()).toBeVisible({
+				// The sidebar has rows to drag (a row turns draggable on press).
+				await expect(notes.locator(".notes__sidebar-item").first()).toBeVisible({
 					timeout: 10_000,
 				});
 

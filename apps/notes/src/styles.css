@@ -665,32 +665,13 @@ body.is-resizing .notes__props-resize {
 	text-align: center;
 }
 
-/* The virtualizer's scroll element. The .notes__sidebar panel owns the
-   slide-in transform + width; this inner box owns the scroll so
-   @tanstack/react-virtual measures a stable container. */
+/* Holds the sidebar grid (`<SidebarGrid>`), which owns the scroll. The
+   .notes__sidebar panel owns the slide-in transform + width. */
 .notes__sidebar-scroll {
+	display: flex;
+	flex-direction: column;
 	flex: 1;
 	min-height: 0;
-	overflow-y: auto;
-	overflow-x: hidden;
-	padding: var(--space-2) var(--space-2) var(--space-5);
-}
-
-.notes__sidebar-list {
-	list-style: none;
-	margin: 0;
-	padding: 0;
-	position: relative;
-	width: 100%;
-}
-
-/* Each windowed row is absolutely placed by a translateY the virtualizer
-   computes; height is the fixed ROW_HEIGHT pitch. */
-.notes__sidebar-row {
-	position: absolute;
-	top: 0;
-	inset-inline-start: 0;
-	width: 100%;
 }
 
 .notes__sidebar-item {
@@ -703,14 +684,7 @@ body.is-resizing .notes__props-resize {
 	align-items: center;
 	gap: var(--space-2);
 	flex: 1 1 auto;
-	height: 100%;
 	padding: 0 var(--space-2);
-	border: 0;
-	background: transparent;
-	color: var(--text);
-	cursor: pointer;
-	text-align: start;
-	font: inherit;
 	min-width: 0;
 }
 
@@ -738,51 +712,6 @@ body.is-resizing .notes__props-resize {
 	overflow: hidden;
 	text-overflow: ellipsis;
 	min-width: 0;
-}
-
-/* Date-section header — replaces the old per-row "edited Nm ago"
-   caption. Rows are grouped under these; the label is quiet chrome
-   (faint, small caps) so it organises without competing with titles. */
-.notes__sidebar-section {
-	display: flex;
-	align-items: flex-end;
-	padding: 0 var(--space-2) var(--space-1);
-	font-size: var(--text-size-xs);
-	font-weight: var(--text-weight-medium);
-	color: var(--text-faint);
-	text-transform: uppercase;
-	letter-spacing: 0.04em;
-	user-select: none;
-	pointer-events: none;
-}
-
-.notes__sidebar-section span {
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-
-/* Shared object-menu trigger host on a list row — the SDK
- * `bs-object-menu__host--row` modifier (applied via the React
- * `<ObjectMenuTrigger variant="row">`) makes the host the row's flex
- * line and reveals the ⋯ as a trailing child on hover. The host (not the
- * inner button) carries the row's box + hover / active background so the
- * highlight always spans the FULL row including the ⋯ slot — the button
- * flex-shrinks as the ⋯ reveals, but the backdrop doesn't move. */
-.notes__sidebar-menu {
-	width: 100%;
-	height: 34px;
-	border: var(--border-width) solid transparent;
-	border-radius: var(--radius-md);
-}
-
-.notes__sidebar-menu:hover {
-	background: var(--hover);
-}
-
-.notes__sidebar-menu:has(.notes__sidebar-item--active) {
-	background: var(--accent-soft);
-	border-color: color-mix(in srgb, var(--accent) 28%, transparent);
 }
 
 /* Header note-title trigger host — keep the title + ⋯ on one inline

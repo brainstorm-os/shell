@@ -5,7 +5,7 @@ import "@brainstorm-os/sdk/share-dialog.css";
 import "@brainstorm-os/sdk/tool-arg-prompt.css";
 import "@brainstorm-os/sdk/tool-outcome.css";
 import "@brainstorm-os/sdk/version-history.css";
-import { mountMenuHost } from "@brainstorm-os/sdk/menus";
+import { BrainstormMenuProvider, mountMenuHost } from "@brainstorm-os/sdk/menus";
 import { mountSpellcheckMenuFromWindow } from "@brainstorm-os/sdk/spellcheck-menu";
 import "@brainstorm-os/editor/editor.css";
 import "@brainstorm-os/editor/editor-theme.css";
@@ -152,19 +152,20 @@ function mountFullApp(mountRoot: HTMLElement): void {
 		</BlockRendererRegistryProvider>
 	);
 
-	// Stand up the fancy-menus runtime so object / context menus open through
-	// the shared bridge (Stage 8.8).
-	mountMenuHost();
-
 	// B11.16c — render Chromium's spellcheck suggestions through fancy-menus when
 	// the user right-clicks a misspelled word (Electron has no native menu).
 	mountSpellcheckMenuFromWindow();
 
+	// The fancy-menus runtime wraps the tree so object / context menus open
+	// through the shared bridge (Stage 8.8) and the sidebar grid finds the
+	// provider it registers its menus with.
 	createRoot(mountRoot).render(
 		<AppErrorBoundary appName="notes">
-			<NotesI18nProvider>
-				{resolverApi ? <YDocProvider resolver={resolverApi.resolve}>{tree}</YDocProvider> : tree}
-			</NotesI18nProvider>
+			<BrainstormMenuProvider>
+				<NotesI18nProvider>
+					{resolverApi ? <YDocProvider resolver={resolverApi.resolve}>{tree}</YDocProvider> : tree}
+				</NotesI18nProvider>
+			</BrainstormMenuProvider>
 		</AppErrorBoundary>,
 	);
 }

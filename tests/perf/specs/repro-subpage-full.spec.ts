@@ -113,7 +113,7 @@ test("sub-page: clean name, stable sidebar, clean typing (seeded multi-note vaul
 			await settle(notes);
 			const typed = await subEditable.innerText();
 			const editables = await notes.locator('[contenteditable="true"]').count();
-			const sidebarItems = await notes.locator("button.notes__sidebar-item").count();
+			const sidebarItems = await notes.locator(".notes__sidebar-item").count();
 			log.push(
 				`[probe] after typing 'abcde': text=${JSON.stringify(typed)} editables=${editables} sidebarItems=${sidebarItems}`,
 			);

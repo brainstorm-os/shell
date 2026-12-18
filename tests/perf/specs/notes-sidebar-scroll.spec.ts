@@ -8,7 +8,7 @@
  *      sidebar has dozens of notes to scroll through;
  *   2. opens Notes;
  *   3. captures rAF→rAF frame deltas while it programmatically scrolls
- *      `.notes__sidebar-scroll` via mouse-wheel + via JS-set scrollTop.
+ *      the sidebar grid's `.fg-scroller` via mouse-wheel + via JS-set scrollTop.
  *
  * Two scroll modes because they exercise different paths:
  *   - **wheel** routes through the OS scroll deltas + the virtualizer's
@@ -120,13 +120,13 @@ test("notes sidebar scroll — wheel + scrollTop with real content", async () =>
 
 			const notes = await openApp(dashboard, launched.app, "io.brainstorm.notes");
 
-			const sidebar = notes.locator(".notes__sidebar-scroll").first();
+			const sidebar = notes.locator(".notes__sidebar-scroll .fg-scroller").first();
 			await sidebar.waitFor({ state: "visible", timeout: 30_000 });
 
 			// Confirm there's actually a scrollable amount of content; if the
 			// seed undershot we should know rather than score a 0-frame median.
 			const { rowCount, scrollHeight, clientHeight } = await sidebar.evaluate((el) => ({
-				rowCount: el.querySelectorAll(".notes__sidebar-row").length,
+				rowCount: el.querySelectorAll(".fg-list-row").length,
 				scrollHeight: (el as HTMLElement).scrollHeight,
 				clientHeight: (el as HTMLElement).clientHeight,
 			}));

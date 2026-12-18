@@ -89,11 +89,11 @@ test("editing the open note does not reorder it in the sidebar", async () => {
 			await notes.waitForTimeout(1200);
 			await settle(notes);
 
-			const orderBefore = await notes.locator("button.notes__sidebar-item").allInnerTexts();
+			const orderBefore = await notes.locator(".notes__sidebar-item").allInnerTexts();
 			log.push(`[probe] sidebar order before editing FirstNote: ${JSON.stringify(orderBefore)}`);
 
 			// Select the OLDER note (FirstNote) from the sidebar and edit it.
-			const firstRow = notes.locator("button.notes__sidebar-item", { hasText: "FirstNote" }).first();
+			const firstRow = notes.locator(".notes__sidebar-item", { hasText: "FirstNote" }).first();
 			await firstRow.click();
 			await notes.waitForTimeout(1000);
 			await settle(notes);
@@ -104,7 +104,7 @@ test("editing the open note does not reorder it in the sidebar", async () => {
 			await notes.waitForTimeout(1500);
 			await settle(notes);
 
-			const orderAfter = await notes.locator("button.notes__sidebar-item").allInnerTexts();
+			const orderAfter = await notes.locator(".notes__sidebar-item").allInnerTexts();
 			log.push(`[probe] sidebar order after editing FirstNote: ${JSON.stringify(orderAfter)}`);
 
 			for (const l of log) console.log(l);

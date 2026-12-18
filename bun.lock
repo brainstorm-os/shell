@@ -355,7 +355,6 @@
         "@lexical/yjs": "^0.21.0",
         "@phosphor-icons/core": "^2.1.1",
         "@phosphor-icons/react": "^2.1.10",
-        "@tanstack/react-virtual": "^3.13.24",
         "katex": "^0.18.11",
         "lexical": "^0.21.0",
         "react": "^19.0.0",
