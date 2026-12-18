@@ -361,12 +361,7 @@ import type {
 	ListView,
 	TimelineLayoutOptions,
 } from "./types/list-view";
-import {
-	ChartType,
-	EmptyPlacement,
-	ListViewKind,
-	SortDirection,
-} from "./types/list-view";
+import { ChartType, EmptyPlacement, ListViewKind, SortDirection } from "./types/list-view";
 import { FilterGroupOp } from "./types/predicate";
 import { type MenuItem, openContextMenu } from "./ui/context-menu";
 import { humanize } from "./ui/humanize";
@@ -2010,7 +2005,6 @@ function onSelectEntity(state: AppState, entity: EntityRow, modifiers: Selection
 	// beneath. The panel opens only on a deliberate action — the title cell's
 	// "Open" affordance (onOpenInspector), the header toggle, or double-click.
 	renderInspector(state);
-	repaintSelection(state);
 	updateSelectionBar(state);
 }
 
@@ -2051,10 +2045,7 @@ function stepObject(state: AppState, direction: ObjectNavDirection): void {
 	if (next.mode === ObjectOpenMode.QuickLook) void dispatchQuickLook(entity);
 	if (next.mode === ObjectOpenMode.Open) void dispatchOpenIntent(entity);
 	renderInspector(state);
-	repaintSelection(state);
-	document
-		.querySelector<HTMLElement>(`#stage-body [data-entity-id="${CSS.escape(entity.id)}"]`)
-		?.scrollIntoView?.({ block: "nearest" });
+	renderActiveView(state);
 }
 
 /** Prev / next + "3 of 24" in the inspector header; empty unless exactly one
@@ -2108,7 +2099,6 @@ function onOpenInspector(state: AppState, entity: EntityRow): void {
 	state.chrome.inspectorOpen = true;
 	applyChrome(state);
 	renderInspector(state);
-	repaintSelection(state);
 	updateSelectionBar(state);
 }
 
@@ -2143,17 +2133,6 @@ function orderedVisibleIds(state: AppState): string[] {
 		for (const entity of group.rows) out.push(entity.id);
 	}
 	return out;
-}
-
-function repaintSelection(state: AppState): void {
-	const body = document.getElementById("stage-body");
-	if (!body) return;
-	const rows = body.querySelectorAll<HTMLElement>("[data-entity-id]");
-	for (const row of Array.from(rows)) {
-		if (row.dataset.entityId && state.selection.selectedIds.has(row.dataset.entityId))
-			row.dataset.selected = "true";
-		else delete row.dataset.selected;
-	}
 }
 
 /** The selection bar is part of the React view body; a selection change
@@ -2415,7 +2394,7 @@ function onOpenEntity(state: AppState, entity: EntityRow): void {
 	state.chrome.inspectorOpen = true;
 	applyChrome(state);
 	renderInspector(state);
-	repaintSelection(state);
+	renderActiveView(state);
 }
 
 /**
@@ -4267,7 +4246,7 @@ function openInspectorFromHeader(state: AppState): void {
 	state.chrome.inspectorOpen = opening;
 	applyChrome(state);
 	renderInspector(state);
-	repaintSelection(state);
+	renderActiveView(state);
 	schedulePersist(state);
 }
 
@@ -5109,7 +5088,6 @@ function bindStageKeyboard(state: AppState): void {
 		state.selection = clearSelection();
 		state.chrome.inspectorOpen = false;
 		applyChrome(state);
-		repaintSelection(state);
 		updateSelectionBar(state);
 		renderInspector(state);
 	});
@@ -5217,7 +5195,6 @@ function selectAllVisible(state: AppState): void {
 	state.chrome.inspectorOpen = true;
 	applyChrome(state);
 	renderInspector(state);
-	repaintSelection(state);
 	updateSelectionBar(state);
 }
 

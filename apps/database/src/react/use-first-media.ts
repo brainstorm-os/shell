@@ -16,16 +16,6 @@ export function installFirstMediaTransport(transport: FirstMediaTransport | null
 
 const noopSubscribe = (): (() => void) => () => {};
 
-/** The entity's first body image URL for a "first media" cover — `null`
- *  while unresolved or when the body has none. `enabled: false` skips the
- *  load entirely (any other cover mode). */
-export function useFirstMedia(entity: EntityRow, enabled: boolean): string | null {
-	const current = cache;
-	return useSyncExternalStore(enabled ? current.subscribe : noopSubscribe, () =>
-		enabled ? (current.read(entity.id, entity.updatedAt) ?? null) : null,
-	);
-}
-
 /** The first body image of `entity` without subscribing; queues the load. */
 export function readFirstMedia(entity: EntityRow): string | null {
 	return cache.read(entity.id, entity.updatedAt) ?? null;

@@ -5,7 +5,6 @@ import {
 	AggregationUnit,
 	aggregationsForValueType,
 	computeAggregation,
-	defaultAggregationFor,
 	formatAggregation,
 } from "./aggregations";
 
@@ -219,14 +218,6 @@ describe("formatAggregation", () => {
 				def,
 			),
 		).toBe("3");
-	});
-});
-
-describe("defaultAggregationFor", () => {
-	it("defaults numbers to Sum and everything else to CountValues", () => {
-		expect(defaultAggregationFor(ValueType.Number)).toBe(AggregationKind.Sum);
-		expect(defaultAggregationFor(ValueType.Text)).toBe(AggregationKind.CountValues);
-		expect(defaultAggregationFor(ValueType.Date)).toBe(AggregationKind.CountValues);
 	});
 });
 
