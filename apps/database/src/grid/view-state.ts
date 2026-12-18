@@ -40,7 +40,7 @@ import {
 	ViewKind,
 	type ViewProperty,
 	type ViewState,
-} from "@react-fancy-grid/core/types";
+} from "@brainstorm-os/sdk/fancy-grid";
 import { AggregationKind } from "../logic/aggregations";
 import { TITLE_COLUMN_ID } from "../logic/column-layout";
 import {

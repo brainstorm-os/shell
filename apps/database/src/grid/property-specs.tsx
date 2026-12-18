@@ -36,7 +36,6 @@ import {
 	isMultiValued,
 } from "@brainstorm-os/sdk-types";
 import { isEntityLocked } from "@brainstorm-os/sdk/entity-lock";
-import { HEX, addItem, parseNumberInput } from "@brainstorm-os/sdk/property-ui/pure";
 import {
 	type AggregateKind,
 	type GridCtx,
@@ -44,7 +43,8 @@ import {
 	type PropertySpec,
 	type ReferenceItem,
 	type SelectOption,
-} from "@react-fancy-grid/core/types";
+} from "@brainstorm-os/sdk/fancy-grid";
+import { HEX, addItem, parseNumberInput } from "@brainstorm-os/sdk/property-ui/pure";
 import type { ReactElement } from "react";
 import { TITLE_COLUMN_ID } from "../logic/column-layout";
 import { columnValueSuggestions } from "../logic/column-suggestions";

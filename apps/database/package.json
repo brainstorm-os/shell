@@ -17,7 +17,6 @@
     "@dnd-kit/modifiers": "^9.0.0",
     "@dnd-kit/sortable": "^10.0.0",
     "@dnd-kit/utilities": "^3.2.2",
-    "@react-fancy-grid/core": "0.2.0",
     "@tanstack/react-virtual": "^3.13.0",
     "@tanstack/virtual-core": "3.14.0",
     "react": "^19.0.0",

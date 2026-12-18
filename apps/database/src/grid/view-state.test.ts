@@ -23,7 +23,7 @@ import {
 	RowHeight,
 	TimelineScale,
 	type ViewState,
-} from "@react-fancy-grid/core/types";
+} from "@brainstorm-os/sdk/fancy-grid";
 import { describe, expect, it } from "vitest";
 import { AggregationKind } from "../logic/aggregations";
 import { TITLE_COLUMN_ID } from "../logic/column-layout";

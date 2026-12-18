@@ -19,7 +19,7 @@ export {
 	GraphView,
 	TimelineView,
 } from "@react-fancy-grid/core/layouts";
-export { EMPTY_GROUP } from "@react-fancy-grid/core/engine";
+export { EMPTY_GROUP, groupIdsOf, moveToGroup } from "@react-fancy-grid/core/engine";
 
 export {
 	type BrainstormGridOptions,

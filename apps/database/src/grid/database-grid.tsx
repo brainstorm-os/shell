@@ -26,7 +26,33 @@ import {
 	type PropertyDef,
 } from "@brainstorm-os/sdk-types";
 import { isEntityLocked } from "@brainstorm-os/sdk/entity-lock";
-import { useFancyGridLocale, withBrainstormGrid } from "@brainstorm-os/sdk/fancy-grid";
+import {
+	BoardView,
+	CalendarView,
+	CardSize,
+	type ChartData,
+	ChartView,
+	GalleryView,
+	type GridConfig,
+	type GridCtx,
+	GridHeight,
+	GridView,
+	ListView as ListLayout,
+	PropertyKind,
+	type PropertySpec,
+	type RecordPatch,
+	RowOpenTrigger,
+	SourceKind,
+	type TimelineScale,
+	TimelineView,
+	ViewKind,
+	type ViewState,
+	createFancyGrid,
+	dndKitDrag,
+	storeOf,
+	useFancyGridLocale,
+	withBrainstormGrid,
+} from "@brainstorm-os/sdk/fancy-grid";
 import { Icon, IconName } from "@brainstorm-os/sdk/icon";
 import {
 	DropSemantic,
@@ -36,36 +62,6 @@ import {
 } from "@brainstorm-os/sdk/object-dnd";
 import type { OpenObjectMenuOptions } from "@brainstorm-os/sdk/object-menu";
 import { useShortcut } from "@brainstorm-os/sdk/shortcut";
-import { dndKitDrag } from "@react-fancy-grid/core/drag";
-import {
-	GridView,
-	ListView as ListLayout,
-	createFancyGrid,
-	storeOf,
-} from "@react-fancy-grid/core/grid";
-import {
-	BoardView,
-	CalendarView,
-	ChartView,
-	GalleryView,
-	TimelineView,
-} from "@react-fancy-grid/core/layouts";
-import {
-	CardSize,
-	type ChartData,
-	type GridConfig,
-	type GridCtx,
-	GridHeight,
-	PropertyKind,
-	type PropertySpec,
-	type RecordPatch,
-	RowOpenTrigger,
-	SourceKind,
-	type TimelineScale,
-	ViewKind,
-	type ViewState,
-} from "@react-fancy-grid/core/types";
-import "@react-fancy-grid/core/runtime.css";
 import "@brainstorm-os/sdk/fancy-grid.css";
 import {
 	type MouseEvent,

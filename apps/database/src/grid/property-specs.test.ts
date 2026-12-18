@@ -6,8 +6,14 @@ import {
 	PropertyFormat,
 	ValueType,
 } from "@brainstorm-os/sdk-types";
-import { EMPTY_GROUP, groupIdsOf, moveToGroup } from "@react-fancy-grid/core/engine";
-import { PropertyKind, type PropertySpec, type RecordPatch } from "@react-fancy-grid/core/types";
+import {
+	EMPTY_GROUP,
+	PropertyKind,
+	type PropertySpec,
+	type RecordPatch,
+	groupIdsOf,
+	moveToGroup,
+} from "@brainstorm-os/sdk/fancy-grid";
 import { describe, expect, it } from "vitest";
 import { TITLE_COLUMN_ID } from "../logic/column-layout";
 import type { EntityRow } from "../logic/in-memory-entities";
