@@ -1,10 +1,7 @@
 // @vitest-environment happy-dom
 /**
- * `BookmarkCard` object-menu wiring — the React replacement for the old
- * delegated-listener guard. Preserves the same intent: right-clicking the card
- * (or a deep child) opens the shared object menu resolved for THAT bookmark, the
- * card's app-owned `extraItems` / `onRemove` flow through, and a preview-mode
- * context (`null`) is a no-op (no destructive surface).
+ * `BookmarkCard` content: the entity stamps and the thumbnail. Right-click and
+ * open are the grid's (`bookmark-grids.test.tsx`).
  */
 
 import { closeObjectMenu } from "@brainstorm-os/sdk/object-menu";
@@ -53,60 +50,22 @@ afterEach(() => {
 function renderCard(menuContext: () => OpenObjectMenuOptions | null): void {
 	act(() => {
 		root.render(
-			<ul>
-				<BookmarkCard
-					bookmark={bookmark("b")}
-					surface={BookmarkSurface.Inbox}
-					onOpen={() => {}}
-					menuContext={menuContext}
-				/>
-			</ul>,
+			<BookmarkCard
+				bookmark={bookmark("b")}
+				surface={BookmarkSurface.Inbox}
+				onOpen={() => {}}
+				menuContext={menuContext}
+			/>,
 		);
 	});
 }
 
-describe("BookmarkCard object menu", () => {
+describe("BookmarkCard entity stamps", () => {
 	it("stamps the card with the bookmark's entity id + type", () => {
 		renderCard(() => null);
 		const li = container.querySelector<HTMLElement>(".bookmarks__card");
 		expect(li?.getAttribute("data-entity-id")).toBe("b");
 		expect(li?.getAttribute("data-entity-type")).toBe(BOOKMARK_ENTITY_TYPE);
-	});
-
-	it("right-click on a deep child opens the menu resolved for that bookmark", async () => {
-		const onRemove = vi.fn();
-		const context = vi.fn(
-			(): OpenObjectMenuOptions => ({
-				target: { entityId: "b", entityType: BOOKMARK_ENTITY_TYPE, label: "Bookmark b" },
-				runtime: { capabilities: [], services: {} },
-				extraItems: [{ id: "edit-tags", label: "Edit tags", run: () => {} }],
-				onRemove,
-			}),
-		);
-		renderCard(context);
-		const title = container.querySelector(".bookmarks__card-title");
-		await act(async () => {
-			title?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
-			await Promise.resolve();
-		});
-		expect(context).toHaveBeenCalled();
-		const menu = document.querySelector(".bs-object-menu");
-		expect(menu).not.toBeNull();
-		const editRow = [...(menu?.querySelectorAll("button") ?? [])].find((b) =>
-			b.textContent?.includes("Edit tags"),
-		);
-		expect(editRow).toBeDefined();
-	});
-
-	it("no-ops in preview mode (null context)", async () => {
-		const context = vi.fn(() => null);
-		renderCard(context);
-		const li = container.querySelector(".bookmarks__card");
-		await act(async () => {
-			li?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
-			await Promise.resolve();
-		});
-		expect(document.querySelector(".bs-object-menu")).toBeNull();
 	});
 });
 
@@ -114,14 +73,12 @@ describe("BookmarkCard thumbnail", () => {
 	function renderBookmark(b: Bookmark): void {
 		act(() => {
 			root.render(
-				<ul>
-					<BookmarkCard
-						bookmark={b}
-						surface={BookmarkSurface.Inbox}
-						onOpen={() => {}}
-						menuContext={() => null}
-					/>
-				</ul>,
+				<BookmarkCard
+					bookmark={b}
+					surface={BookmarkSurface.Inbox}
+					onOpen={() => {}}
+					menuContext={() => null}
+				/>,
 			);
 		});
 	}

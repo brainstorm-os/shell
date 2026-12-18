@@ -54,22 +54,10 @@ import { openCoverPicker, openIconPicker } from "@brainstorm-os/sdk/picker-host"
 import { attachResizable } from "@brainstorm-os/sdk/resizable";
 import { useShortcut } from "@brainstorm-os/sdk/shortcut";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import {
-	type DragEvent as ReactDragEvent,
-	useCallback,
-	useEffect,
-	useMemo,
-	useRef,
-	useState,
-} from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { buildBookmarksDemo } from "./demo/dataset";
 import { plural, t } from "./i18n/manifest";
-import {
-	type BoardLane,
-	type BoardLaneLabels,
-	SavedPeriod,
-	buildBoardLanes,
-} from "./logic/board-lanes";
+import { type BoardLaneLabels, SavedPeriod } from "./logic/board-lanes";
 import { bookmarkListEquals } from "./logic/bookmark-list-equals";
 import {
 	type BookmarkWriteContext,
@@ -92,8 +80,7 @@ import { type DuplicateGroup, findDuplicateGroups, mergeBookmarks } from "./logi
 import { metadataBackfill, preferScrapedAuthor, preferScrapedPublishedAt } from "./logic/enrich";
 import { runSaveEnrichment } from "./logic/save-enrichment";
 import { filterForSurface, surfaceFor } from "./logic/surface-for";
-import { reorderTags, retagForLaneMove, uniqueTags } from "./logic/tag-utils";
-import { domainFromUrl } from "./logic/url-parse";
+import { reorderTags, uniqueTags } from "./logic/tag-utils";
 import { ensureBookmarkTagsDictionary } from "./properties/bookmark-properties";
 import { COLLECTIONS_KEY, parseCollections } from "./storage/collections-codec";
 import { createEntitiesRepository } from "./storage/entities-repository";
@@ -114,22 +101,19 @@ import {
 	BookmarkGrouping,
 	BookmarkSurface,
 } from "./types/surface";
-import { BookmarkCard } from "./ui/bookmark-card";
 import { BookmarkDetail } from "./ui/bookmark-detail";
+import { BookmarkBoard, BookmarkCardList } from "./ui/bookmark-grids";
 import { openComposeBookmark, openEditTags } from "./ui/compose-bookmark";
 import { ENTITY_ID_ATTR } from "./ui/delegated-object-menu";
 
 const UNTAGGED = "__untagged__";
 const TAG_ORDER_KEY = "tag-board-order";
-const CARD_DND_TYPE = "application/x-brainstorm-bookmark-card";
-const LANE_DND_TYPE = "application/x-brainstorm-bookmark-lane";
 
 const NAV_OPEN_KEY = "bookmarks:nav-open";
 const PROPS_OPEN_KEY = "bookmarks:props-open";
 const BOARD_GROUPING_KEY = "bookmarks:board-grouping";
 
 const TAG_ROW_HEIGHT = 28;
-const CARD_ROW_ESTIMATE = 104;
 
 const SURFACE_MESSAGE_KEY: Readonly<Record<BookmarkSurface, Parameters<typeof t>[0]>> = {
 	[BookmarkSurface.Inbox]: "surface.inbox",
@@ -254,21 +238,6 @@ const EMPTY_BOOKMARKS: Bookmark[] = [];
 function clampCursor(cursor: number, count: number): number {
 	if (count <= 0) return 0;
 	return Math.min(Math.max(cursor, 0), count - 1);
-}
-
-type CardDragPayload = { id: string; fromTag: string | null };
-
-function parseCardPayload(raw: string): CardDragPayload | null {
-	try {
-		const parsed: unknown = JSON.parse(raw);
-		if (typeof parsed !== "object" || parsed === null) return null;
-		const { id, fromTag } = parsed as Record<string, unknown>;
-		if (typeof id !== "string") return null;
-		if (fromTag !== null && typeof fromTag !== "string") return null;
-		return { id, fromTag };
-	} catch {
-		return null;
-	}
 }
 
 export function BookmarksApp() {
@@ -682,17 +651,6 @@ export function BookmarksApp() {
 			return next;
 		});
 	}, []);
-	const moveCardToLane = useCallback(
-		(payload: CardDragPayload, toTag: string | null) => {
-			if (payload.fromTag === toTag) return;
-			mutateBookmark(payload.id, (b) => {
-				const tags = retagForLaneMove(b.tags, payload.fromTag, toTag);
-				if (tags === b.tags) return b;
-				return { ...b, tags: [...tags], updatedAt: Date.now() };
-			});
-		},
-		[mutateBookmark],
-	);
 	const onSetGrouping = useCallback((next: BookmarkGrouping) => {
 		writeGroupingPref(next);
 		setGrouping(next);
@@ -1163,7 +1121,6 @@ export function BookmarksApp() {
 					onAdd={openCompose}
 					onMergeDuplicates={mergeAllDuplicates}
 					menuContextFor={bookmarkMenuContext}
-					onMoveCardToLane={moveCardToLane}
 					onReorderLane={reorderLane}
 					mutateBookmark={mutateBookmark}
 					onToggleLock={toggleLock}
@@ -1479,7 +1436,6 @@ type MainPaneProps = {
 	onAdd: () => void;
 	onMergeDuplicates: () => void;
 	menuContextFor: (id: string) => () => OpenObjectMenuOptions | null;
-	onMoveCardToLane: (payload: CardDragPayload, toTag: string | null) => void;
 	onReorderLane: (dragTag: string, targetTag: string) => void;
 	mutateBookmark: (id: string, fn: (b: Bookmark) => Bookmark) => void;
 	onToggleLock: (id: string) => void;
@@ -1509,7 +1465,11 @@ function MainPane(props: MainPaneProps) {
 		}
 	};
 
-	const mainClass = props.showCardList ? "bookmarks__main bookmarks__main--list" : "bookmarks__main";
+	const mainClass = props.showCardList
+		? "bookmarks__main bookmarks__main--list"
+		: visibleBookmarks.length > 0
+			? "bookmarks__main bookmarks__main--board"
+			: "bookmarks__main";
 
 	const header = (
 		<div className="bookmarks__main-header">
@@ -1529,14 +1489,16 @@ function MainPane(props: MainPaneProps) {
 	if (props.showCardList && visibleBookmarks.length > 0) {
 		return (
 			<section className={mainClass}>
-				<CardList
-					bookmarks={visibleBookmarks}
-					surface={surface}
-					onOpenDetail={props.onOpenDetail}
-					menuContextFor={props.menuContextFor}
-					header={header}
-					banner={banner}
-				/>
+				<div className="bookmarks__card-scroll">
+					{header}
+					{banner}
+					<BookmarkCardList
+						bookmarks={visibleBookmarks}
+						surface={surface}
+						onOpenDetail={props.onOpenDetail}
+						menuContextFor={props.menuContextFor}
+					/>
+				</div>
 			</section>
 		);
 	}
@@ -1565,15 +1527,16 @@ function MainPane(props: MainPaneProps) {
 							})}
 				/>
 			) : (
-				<TagBoards
+				<BookmarkBoard
 					bookmarks={visibleBookmarks}
 					surface={surface}
 					grouping={props.grouping}
 					tagOrder={props.tagOrder}
 					displayedTagOrderRef={props.displayedTagOrderRef}
+					labels={BOARD_LANE_LABELS}
 					onOpenDetail={props.onOpenDetail}
 					menuContextFor={props.menuContextFor}
-					onMoveCardToLane={props.onMoveCardToLane}
+					mutateBookmark={props.mutateBookmark}
 					onReorderLane={props.onReorderLane}
 				/>
 			)}
@@ -1627,312 +1590,5 @@ function DuplicateBanner({
 				{t("dedup.merge")}
 			</button>
 		</div>
-	);
-}
-
-// ── Flat (virtualized) card list ─────────────────────────────────────────
-
-function CardList({
-	bookmarks,
-	surface,
-	onOpenDetail,
-	menuContextFor,
-	header,
-	banner,
-}: {
-	bookmarks: Bookmark[];
-	surface: BookmarkSurface;
-	onOpenDetail: (id: string) => void;
-	menuContextFor: (id: string) => () => OpenObjectMenuOptions | null;
-	/** The pane title + dedup banner ride inside the scroll viewport so they
-	 *  scroll away with the cards and align to the 72ch reading column. */
-	header?: React.ReactNode;
-	banner?: React.ReactNode;
-}) {
-	const scrollRef = useRef<HTMLDivElement | null>(null);
-	const virtualizer = useVirtualizer({
-		count: bookmarks.length,
-		getScrollElement: () => scrollRef.current,
-		estimateSize: () => CARD_ROW_ESTIMATE,
-		getItemKey: (index) => bookmarks[index]?.id ?? index,
-		overscan: 6,
-	});
-
-	// KBN-A-bookmarks (card list): arrow moves the cursor (without opening),
-	// Enter opens the active bookmark's detail. The list is virtualized, so it
-	// keeps focus on the container and tracks the active row via
-	// `aria-activedescendant` (the active row may be windowed out of the DOM).
-	const [cursor, setCursor] = useState(0);
-	const clampedCursor = clampCursor(cursor, bookmarks.length);
-	const activateAt = useCallback(
-		(index: number) => {
-			const bookmark = bookmarks[index];
-			if (bookmark) onOpenDetail(bookmark.id);
-		},
-		[bookmarks, onOpenDetail],
-	);
-	const { containerProps, getItemProps } = useCompositeKeyboard({
-		orientation: Orientation.Vertical,
-		count: bookmarks.length,
-		activeIndex: clampedCursor,
-		onActiveIndexChange: (i) => {
-			setCursor(i);
-			virtualizer.scrollToIndex(i);
-		},
-		onActivate: activateAt,
-		useAriaActiveDescendant: true,
-		selectionAttribute: SelectionAttribute.None,
-	});
-
-	return (
-		<div className="bookmarks__card-scroll" ref={scrollRef}>
-			{header}
-			{banner}
-			<ul
-				{...containerProps}
-				className="bookmarks__cards"
-				aria-label={t("a11y.cardList")}
-				style={{ position: "relative", height: virtualizer.getTotalSize() }}
-			>
-				{virtualizer.getVirtualItems().map((virtualRow) => {
-					const bookmark = bookmarks[virtualRow.index];
-					if (!bookmark) return null;
-					const itemProps = getItemProps(virtualRow.index);
-					return (
-						<div
-							key={virtualRow.key}
-							className="bookmarks__card-row"
-							ref={(el) => virtualizer.measureElement(el)}
-							data-index={virtualRow.index}
-							style={{
-								position: "absolute",
-								top: 0,
-								left: 0,
-								width: "100%",
-								transform: `translateY(${virtualRow.start}px)`,
-							}}
-						>
-							<BookmarkCard
-								bookmark={bookmark}
-								surface={surface}
-								onOpen={onOpenDetail}
-								menuContext={menuContextFor(bookmark.id)}
-								listItemProps={itemProps}
-							/>
-						</div>
-					);
-				})}
-			</ul>
-		</div>
-	);
-}
-
-// ── Tag Kanban board ──────────────────────────────────────────────────────
-
-function TagBoards({
-	bookmarks,
-	surface,
-	grouping,
-	tagOrder,
-	displayedTagOrderRef,
-	onOpenDetail,
-	menuContextFor,
-	onMoveCardToLane,
-	onReorderLane,
-}: {
-	bookmarks: Bookmark[];
-	surface: BookmarkSurface;
-	grouping: BookmarkGrouping;
-	tagOrder: string[];
-	displayedTagOrderRef: React.MutableRefObject<string[]>;
-	onOpenDetail: (id: string) => void;
-	menuContextFor: (id: string) => () => OpenObjectMenuOptions | null;
-	onMoveCardToLane: (payload: CardDragPayload, toTag: string | null) => void;
-	onReorderLane: (dragTag: string, targetTag: string) => void;
-}) {
-	const [draggingId, setDraggingId] = useState<string | null>(null);
-	// Lane drag-reorder + card-drag-to-lane (which mutates tags) only make
-	// sense on the Tags axis — "move a card into a domain lane" is meaningless.
-	// The other axes render read-only lanes.
-	const tagsMode = grouping === BookmarkGrouping.Tags;
-	// Column order is stable across renders: the manual order leads, then the
-	// last painted sequence holds every other lane in place — so moving a card
-	// between lanes (which shifts counts) doesn't reshuffle the columns.
-	const lanes = useMemo(
-		() =>
-			buildBoardLanes(bookmarks, grouping, {
-				order: [...tagOrder, ...displayedTagOrderRef.current],
-				host: (url) => domainFromUrl(url),
-				now: Date.now(),
-				labels: BOARD_LANE_LABELS,
-			}),
-		[bookmarks, grouping, tagOrder, displayedTagOrderRef],
-	);
-	// Remember the painted string-key order so a column-reorder drop mutates the
-	// actual visible sequence (incl. lanes not yet in `tagOrder`). Only the
-	// reorderable Tags axis feeds this back.
-	useEffect(() => {
-		if (!tagsMode) return;
-		displayedTagOrderRef.current = lanes
-			.map((lane) => lane.key)
-			.filter((key): key is string => key !== null);
-	}, [lanes, tagsMode, displayedTagOrderRef]);
-
-	return (
-		<div className="bookmarks__tag-boards">
-			{lanes.map((lane) => (
-				<TagBoard
-					key={lane.key ?? "__untagged__"}
-					lane={lane}
-					surface={surface}
-					reorderable={tagsMode}
-					draggingId={draggingId}
-					onOpenDetail={onOpenDetail}
-					menuContextFor={menuContextFor}
-					onMoveCardToLane={onMoveCardToLane}
-					onReorderLane={onReorderLane}
-					onSetDragging={setDraggingId}
-				/>
-			))}
-		</div>
-	);
-}
-
-function TagBoard({
-	lane,
-	surface,
-	reorderable,
-	draggingId,
-	onOpenDetail,
-	menuContextFor,
-	onMoveCardToLane,
-	onReorderLane,
-	onSetDragging,
-}: {
-	lane: BoardLane;
-	surface: BookmarkSurface;
-	/** When false (a non-Tags axis), the lane is read-only — no drag handle,
-	 *  no cross-lane card drop. Card click-to-open stays available. */
-	reorderable: boolean;
-	draggingId: string | null;
-	onOpenDetail: (id: string) => void;
-	menuContextFor: (id: string) => () => OpenObjectMenuOptions | null;
-	onMoveCardToLane: (payload: CardDragPayload, toTag: string | null) => void;
-	onReorderLane: (dragTag: string, targetTag: string) => void;
-	onSetDragging: (id: string | null) => void;
-}) {
-	const [dropTarget, setDropTarget] = useState(false);
-	const [reorderTarget, setReorderTarget] = useState(false);
-
-	// On the Tags axis a lane's `key` IS the tag the card-move retags to; the
-	// heading is derived from it. The other axes carry a pre-localized `label`.
-	const tag = lane.key;
-	const heading = lane.label ?? tag ?? t("tag.untagged");
-	const laneDraggable = reorderable && tag !== null;
-
-	const onDragOver = (e: ReactDragEvent) => {
-		if (!reorderable) return;
-		const types = e.dataTransfer?.types;
-		if (!types) return;
-		if (types.includes(CARD_DND_TYPE)) {
-			e.preventDefault();
-			e.dataTransfer.dropEffect = "move";
-			setDropTarget(true);
-			return;
-		}
-		// A lane can't be reordered onto the pinned Untagged lane.
-		if (types.includes(LANE_DND_TYPE) && tag !== null) {
-			e.preventDefault();
-			e.dataTransfer.dropEffect = "move";
-			setReorderTarget(true);
-		}
-	};
-	const clearHints = () => {
-		setDropTarget(false);
-		setReorderTarget(false);
-	};
-	const onDragLeave = (e: ReactDragEvent) => {
-		// Only clear when the pointer truly leaves the lane, not on the
-		// child-to-child dragleave that fires while moving across cards.
-		if (e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget)) return;
-		clearHints();
-	};
-	const onDrop = (e: ReactDragEvent) => {
-		if (!reorderable) return;
-		clearHints();
-		const data = e.dataTransfer;
-		if (!data) return;
-		const cardRaw = data.getData(CARD_DND_TYPE);
-		if (cardRaw) {
-			e.preventDefault();
-			const payload = parseCardPayload(cardRaw);
-			if (payload) onMoveCardToLane(payload, tag);
-			onSetDragging(null);
-			return;
-		}
-		const dragTag = data.getData(LANE_DND_TYPE);
-		if (dragTag && tag !== null) {
-			e.preventDefault();
-			onReorderLane(dragTag, tag);
-			onSetDragging(null);
-		}
-	};
-
-	let className = "bookmarks__tag-board";
-	if (dropTarget) className += " bookmarks__tag-board--drop-target";
-	if (reorderTarget) className += " bookmarks__tag-board--reorder-target";
-
-	return (
-		<section
-			className={className}
-			{...(reorderable && tag !== null ? { "data-lane-tag": tag } : {})}
-			onDragOver={onDragOver}
-			onDragLeave={onDragLeave}
-			onDrop={onDrop}
-		>
-			<h4
-				className={
-					laneDraggable
-						? "bookmarks__tag-board-head bookmarks__tag-board-head--draggable"
-						: "bookmarks__tag-board-head"
-				}
-				draggable={laneDraggable}
-				onDragStart={
-					laneDraggable
-						? (e) => {
-								if (tag === null) return;
-								e.dataTransfer.setData(LANE_DND_TYPE, tag);
-								e.dataTransfer.effectAllowed = "move";
-							}
-						: undefined
-				}
-			>
-				<span className="bookmarks__tag-board-label">{heading}</span>
-				<span className="bookmarks__tag-board-count">{lane.bookmarks.length}</span>
-			</h4>
-			<ul className="bookmarks__cards">
-				{lane.bookmarks.map((bookmark) => (
-					<BookmarkCard
-						key={bookmark.id}
-						bookmark={bookmark}
-						surface={surface}
-						onOpen={onOpenDetail}
-						menuContext={menuContextFor(bookmark.id)}
-						draggable={reorderable}
-						dragging={draggingId === bookmark.id}
-						{...(reorderable
-							? {
-									onCardDragStart: (e: ReactDragEvent) => {
-										e.dataTransfer.setData(CARD_DND_TYPE, JSON.stringify({ id: bookmark.id, fromTag: tag }));
-										e.dataTransfer.effectAllowed = "move";
-										onSetDragging(bookmark.id);
-									},
-									onCardDragEnd: () => onSetDragging(null),
-								}
-							: {})}
-					/>
-				))}
-			</ul>
-		</section>
 	);
 }

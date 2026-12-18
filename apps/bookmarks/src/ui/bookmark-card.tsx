@@ -1,25 +1,24 @@
 /**
- * `BookmarkCard` — one bookmark row in the flat list / a tag-board lane. The
- * cover thumbnail + favicon badge + icon come from the imperative SDK factories
- * (`createEntityCoverElement` / `createEntityIconElement`), mounted behind the
- * shared `useDomChild` ref boundary.
+ * `BookmarkCard` — the content of one bookmark row in the flat list / one card
+ * on the board. The cover thumbnail + favicon badge + icon come from the
+ * imperative SDK factories (`createEntityCoverElement` /
+ * `createEntityIconElement`), mounted behind the shared `useDomChild` ref
+ * boundary.
  *
- * Every per-bookmark action lives in the hover-revealed ⋯ object menu
- * (`<ObjectMenuMoreButton>` in the actions corner); right-click anywhere on the
- * card opens the SAME shared menu (`openObjectMenu` on the `<li>`'s
- * `onContextMenu`), and clicking the card background opens the detail. Keeping
- * the row a bare `<li>` (no wrapper) preserves the `<ul>/<li>` flex layout the
- * imperative version relied on.
+ * The row or card around it is the grid's (`bookmark-grids.tsx`): a click on
+ * the card background opens the detail, right-click opens the shared object
+ * menu, the keyboard cursor and board drags are the grid's too. Every
+ * per-bookmark action lives in the hover-revealed ⋯ object menu
+ * (`<ObjectMenuMoreButton>` in the actions corner), the same menu right-click
+ * opens.
  */
 
 import { CoverKind } from "@brainstorm-os/sdk-types";
-import type { CompositeItemProps } from "@brainstorm-os/sdk/a11y";
 import { createEntityCoverElement } from "@brainstorm-os/sdk/entity-cover";
 import { createEntityIconElement } from "@brainstorm-os/sdk/entity-icon";
 import { Icon, IconName } from "@brainstorm-os/sdk/icon";
-import { ObjectMenuMoreButton, openObjectMenu } from "@brainstorm-os/sdk/object-menu";
+import { ObjectMenuMoreButton } from "@brainstorm-os/sdk/object-menu";
 import type { ObjectMenuContext } from "@brainstorm-os/sdk/object-menu";
-import type { DragEvent as ReactDragEvent, MouseEvent as ReactMouseEvent } from "react";
 import { t } from "../i18n/manifest";
 import { CONTENT_KIND_LABEL_KEY, classifyMediaType, hasDistinctKind } from "../logic/content-kind";
 import { surfaceFor } from "../logic/surface-for";
@@ -54,17 +53,9 @@ export type BookmarkCardProps = {
 	surface: BookmarkSurface;
 	/** Open the in-app detail view for this bookmark. */
 	onOpen: (id: string) => void;
-	/** Object-menu context resolved at open time (right-click + ⋯). `null` →
-	 *  the trigger is inert (preview mode, no repository). */
+	/** Object-menu context resolved at open time (⋯). `null` → the trigger is
+	 *  inert (preview mode, no repository). */
 	menuContext: () => ObjectMenuContext;
-	/** Board-lane drag wiring — present only when the card lives in a tag board. */
-	draggable?: boolean;
-	onCardDragStart?: (event: ReactDragEvent) => void;
-	onCardDragEnd?: () => void;
-	dragging?: boolean;
-	/** Composite-keyboard props (role / id / aria) for the flat-list cursor.
-	 *  Omitted in the tag board (lanes aren't a single keyboard list). */
-	listItemProps?: CompositeItemProps;
 };
 
 /** Build the bookmark's favicon / icon as a DOM node at a given pixel size,
@@ -146,17 +137,7 @@ function CardThumb({ bookmark }: { bookmark: Bookmark }) {
 	);
 }
 
-export function BookmarkCard({
-	bookmark,
-	surface,
-	onOpen,
-	menuContext,
-	draggable,
-	onCardDragStart,
-	onCardDragEnd,
-	dragging,
-	listItemProps,
-}: BookmarkCardProps) {
+export function BookmarkCard({ bookmark, surface, onOpen, menuContext }: BookmarkCardProps) {
 	const cardSurface = surfaceFor(bookmark);
 	const rawSource = bookmark.siteName ?? domainFromUrl(bookmark.url);
 	// A captured title that IS the domain ("example.com / example.com") makes
@@ -166,32 +147,10 @@ export function BookmarkCard({
 	const kind = classifyMediaType(bookmark.mediaType);
 	const showSurfacePill = surface === BookmarkSurface.Tags && cardSurface !== BookmarkSurface.Inbox;
 
-	const onCardClick = (event: ReactMouseEvent) => {
-		const target = event.target as Element | null;
-		if (target?.closest("button, a, .bookmarks__card-actions")) return;
-		onOpen(bookmark.id);
-	};
-
-	const onContextMenu = (event: ReactMouseEvent) => {
-		const ctx = menuContext();
-		if (!ctx) return;
-		event.preventDefault();
-		void openObjectMenu({ x: event.clientX, y: event.clientY }, ctx);
-	};
-
-	const className = dragging ? "bookmarks__card bookmarks__card--dragging" : "bookmarks__card";
-
 	return (
-		// kbn-onclick-exempt: whole-card click is a mouse convenience; the title button below owns keyboard activation of the same open action.
-		<li
-			{...listItemProps}
-			className={className}
+		<div
+			className="bookmarks__card"
 			{...{ [ENTITY_ID_ATTR]: bookmark.id, [ENTITY_TYPE_ATTR]: BOOKMARK_ENTITY_TYPE }}
-			onClick={onCardClick}
-			onContextMenu={onContextMenu}
-			draggable={draggable}
-			{...(onCardDragStart ? { onDragStart: onCardDragStart } : {})}
-			{...(onCardDragEnd ? { onDragEnd: onCardDragEnd } : {})}
 		>
 			<CardThumb bookmark={bookmark} />
 			<div className="bookmarks__card-body">
@@ -245,6 +204,6 @@ export function BookmarkCard({
 			<div className="bookmarks__card-actions">
 				<ObjectMenuMoreButton moreActionsLabel={t("action.moreActions")} context={menuContext} />
 			</div>
-		</li>
+		</div>
 	);
 }

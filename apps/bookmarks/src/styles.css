@@ -378,7 +378,7 @@ body.is-resizing .bookmarks__resize {
 	 * `min-width: auto`, so a wide child (the Tags-view's horizontal
 	 * lanes row) would push this track past its `1fr` allocation and
 	 * clip against the window edge. With this set, the `1fr` track holds
-	 * its width and the inner `.bookmarks__tag-boards` (overflow-x: auto)
+	 * its width and the board's own scroller (overflow-x: auto)
 	 * shows its own horizontal scrollbar. */
 	min-width: 0;
 	overflow-y: auto;
@@ -416,7 +416,7 @@ body.is-resizing .bookmarks__resize {
  * align. */
 .bookmarks__card-scroll .bookmarks__main-header,
 .bookmarks__card-scroll .bookmarks__dedup-banner,
-.bookmarks__card-scroll .bookmarks__cards {
+.bookmarks__card-scroll .bookmarks__grid {
 	box-sizing: border-box;
 	max-width: 72ch;
 	margin-inline: auto;
@@ -425,12 +425,6 @@ body.is-resizing .bookmarks__resize {
 
 .bookmarks__card-scroll .bookmarks__dedup-banner {
 	margin-block: 0 var(--space-3);
-}
-
-/* Row wrapper carries the inter-card gap inside its measured box (virtual
- * rows pack tight; `measureElement` ignores margins). */
-.bookmarks__card-row {
-	padding-bottom: var(--space-2);
 }
 
 .bookmarks__main-header {
@@ -461,13 +455,35 @@ body.is-resizing .bookmarks__resize {
 
 /* ── Cards ───────────────────────────────────────────────────────────── */
 
-.bookmarks__cards {
-	list-style: none;
-	margin: 0;
-	padding: 0 var(--space-6);
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-2);
+/* The list and the board are fancy-grid views (Grid-5). The grid's own card
+ * chrome steps aside so `.bookmarks__card` stays the one visible card; the
+ * row's bottom padding is the inter-card gap, inside the measured box. */
+.bookmarks__grid .fg-root {
+	background: transparent;
+}
+
+.bookmarks__grid .fg-card {
+	padding: 0;
+	border: 0;
+	border-radius: 0;
+	background: transparent;
+	box-shadow: none;
+}
+
+.bookmarks__grid .fg-list-row.fg-card {
+	padding: 0 0 var(--space-2);
+	border-bottom: 0;
+	background: transparent;
+}
+
+/* The keyboard cursor: arrows move it, Enter opens its bookmark. */
+.bookmarks__grid .fg-grid:focus-visible .fg-card[data-active] .bookmarks__card {
+	outline: 2px solid var(--color-focus-ring);
+	outline-offset: -1px;
+}
+
+.bookmarks__grid .fg-card[data-dragging] .bookmarks__card {
+	opacity: 0.4;
 }
 
 .bookmarks__card {
@@ -762,64 +778,52 @@ body.is-resizing .bookmarks__resize {
 	color: var(--text-dim);
 }
 
-/* ── Tag boards ──────────────────────────────────────────────────────── */
+/* ── Group-by board ──────────────────────────────────────────────────── */
 
-/* Database-style horizontal Kanban board (9.18.3): one lane per tag,
-   side by side, each lane independently scrollable. The board scrolls
-   horizontally when the lanes overflow. */
-.bookmarks__tag-boards {
-	display: flex;
-	flex-direction: row;
-	align-items: flex-start;
-	gap: var(--space-4);
-	overflow-x: auto;
-	overflow-y: hidden;
-	height: 100%;
-	padding: 0 var(--space-6) var(--space-2);
-}
-
-.bookmarks__tag-board {
-	flex: 0 0 280px;
-	width: 280px;
-	box-sizing: border-box;
-	/* Load-bearing: flex items default to `min-width: auto`, so a long
-	   unbreakable tag name / URL in a card would let a lane grow past its
-	   280px basis — that's the uneven-column-width bug. Pin it to 0 so
-	   every lane is exactly 280px and the inner content truncates. */
-	min-width: 0;
+/* Database-style horizontal Kanban board (9.18.3): one lane per group, side by
+   side, each lane scrolling its own cards; the board scrolls sideways when the
+   lanes overflow. The board cannot grow with its cards, so the pane hands it
+   the remaining height. */
+.bookmarks__main--board {
 	display: flex;
 	flex-direction: column;
-	max-height: 100%;
+	overflow: hidden;
+}
+
+.bookmarks__board {
+	flex: 1;
 	min-height: 0;
-	background: var(--bg-elev, var(--bg));
+	display: flex;
+	flex-direction: column;
+	padding: 0 var(--space-4);
+}
+
+.bookmarks__board .fg-board-column {
 	border: var(--border-width) solid var(--border);
 	border-radius: var(--radius-lg);
-	padding: var(--space-2);
-	transition: border-color 0.12s ease, background 0.12s ease;
+	background: var(--bg-elev, var(--bg));
 }
 
-/* Card-move drop target: the lane a dragged card is hovering over. */
-.bookmarks__tag-board--drop-target {
-	border-color: var(--accent, var(--border-strong));
-	background: var(--color-accent-subtle, var(--hover));
+.bookmarks__board .fg-board-head {
+	padding: 0 var(--space-1);
+	border-bottom: var(--border-width) solid var(--color-border-subtle, var(--border));
+	font-size: var(--text-size-md);
+	font-weight: var(--text-weight-semibold, 600);
+	color: var(--text);
 }
 
-/* Column-reorder insertion hint: a thick accent edge on the lane the
-   dragged column will land before. */
-.bookmarks__tag-board--reorder-target {
-	box-shadow: inset 3px 0 0 0 var(--accent, var(--border-strong));
+.bookmarks__board .fg-board-body {
+	padding-top: var(--space-2);
 }
 
-.bookmarks__card--dragging {
-	opacity: 0.4;
+/* The tag lanes are drag handles for lane reorder; the trailing Untagged lane
+   is pinned last and stays a plain header. */
+.bookmarks__board--tags .fg-board-head:not([data-group-header="__empty__"]) {
+	cursor: grab;
 }
 
-.bookmarks__tag-board .bookmarks__cards {
-	overflow-y: auto;
-	min-height: 0;
-	flex: 1 1 auto;
-	/* The lane already pads; don't double-pad with the main list's inset. */
-	padding-inline: 0;
+.bookmarks__board--tags .fg-board-head:not([data-group-header="__empty__"]):active {
+	cursor: grabbing;
 }
 
 /* Narrow lanes (280px) can't afford the in-flow read/archive/⋯ cluster +
@@ -828,11 +832,11 @@ body.is-resizing .bookmarks__resize {
    corner, revealed on hover / keyboard focus, and fade the status pill out
    as they appear so the two never stack. At rest the title gets the lane's
    full width; the status pill reads cleanly. */
-.bookmarks__tag-board .bookmarks__card {
+.bookmarks__board .bookmarks__card {
 	position: relative;
 }
 
-.bookmarks__tag-board .bookmarks__card-actions {
+.bookmarks__board .bookmarks__card-actions {
 	position: absolute;
 	top: var(--space-2);
 	right: var(--space-2);
@@ -844,56 +848,10 @@ body.is-resizing .bookmarks__resize {
 	pointer-events: none;
 }
 
-.bookmarks__tag-board .bookmarks__card:hover .bookmarks__card-actions,
-.bookmarks__tag-board .bookmarks__card:focus-within .bookmarks__card-actions {
+.bookmarks__board .bookmarks__card:hover .bookmarks__card-actions,
+.bookmarks__board .bookmarks__card:focus-within .bookmarks__card-actions {
 	opacity: 1;
 	pointer-events: auto;
-}
-
-.bookmarks__tag-board-head {
-	position: sticky;
-	top: 0;
-	display: flex;
-	align-items: baseline;
-	gap: var(--space-2);
-	min-width: 0;
-	margin: 0 0 var(--space-2);
-	padding: var(--space-1) var(--space-1) var(--space-2);
-	font-size: var(--text-size-md);
-	font-weight: var(--text-weight-semibold, 600);
-	color: var(--text);
-	border-bottom: var(--border-width) solid var(--color-border-subtle, var(--border));
-	background: var(--bg-elev, var(--bg));
-}
-
-/* The tag-named lanes are drag-handles for column reorder; the trailing
-   Untagged lane is pinned last and stays a plain header. */
-.bookmarks__tag-board-head--draggable {
-	cursor: grab;
-}
-
-.bookmarks__tag-board-head--draggable:active {
-	cursor: grabbing;
-}
-
-.bookmarks__tag-board-label::before {
-	content: "#";
-	color: var(--text-faint);
-}
-
-.bookmarks__tag-board-label {
-	color: var(--text);
-	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-
-.bookmarks__tag-board-count {
-	flex: 0 0 auto;
-	font-size: var(--text-size-xs);
-	color: var(--text-faint);
-	font-weight: var(--text-weight-medium, 500);
 }
 
 /* ── Card actions: keep keyboard-reachable ───────────────────────────── */
