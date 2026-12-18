@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 /**
  * Agent-12d — Settings → AI → Agent activity. Under test:
  *   - the denials-only toggle is FIRST-CLASS: pressing it re-queries with
@@ -8,9 +8,12 @@
  *   - a hostile tool string that originated in model output / an MCP server
  *     renders as TEXT, never as markup;
  *   - click-through dispatches the privileged `open` intent;
- *   - the empty vault shows the shared <EmptyState> (discoverability).
+ *   - the empty vault shows the shared <EmptyState> (discoverability);
+ *   - Grid-5: the runs are a `<DataGrid>` whose rows open in place (BS-8),
+ *     from the disclosure or from the keyboard (Enter on the active run).
  */
 
+import "../test-support/data-grid-dom";
 import {
 	AgentEventKind,
 	AgentEventOutcome,
@@ -19,13 +22,12 @@ import {
 	AgentUndoRefusal,
 	AgentWriteKind,
 } from "@brainstorm-os/sdk-types";
+import { MenuProvider } from "@react-fancy-menus/core";
 import { act } from "react";
 import { type Root, createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AgentActivityEventView, AgentActivityRunView } from "../../preload";
 import { AgentActivitySection } from "./agent-activity-section";
-
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 // The filter dropdowns are the shared SelectMenu (fancy-menus). Render a
 // minimal stand-in so this suite doesn't depend on the menu runtime.
@@ -117,7 +119,11 @@ async function mount(): Promise<HTMLDivElement> {
 	document.body.appendChild(host);
 	root = createRoot(host);
 	await act(async () => {
-		root?.render(<AgentActivitySection />);
+		root?.render(
+			<MenuProvider>
+				<AgentActivitySection />
+			</MenuProvider>,
+		);
 	});
 	await act(async () => {
 		await Promise.resolve();
@@ -184,7 +190,7 @@ describe("AgentActivitySection (12d)", () => {
 			],
 		);
 		const el = await mount();
-		await click(el.querySelector(".settings__activity-run-head"));
+		await click(el.querySelector(".fg-disclosure"));
 		expect(stub.eventsCalls).toEqual(["run_1"]);
 		expect(el.textContent).toContain("entities.write:io.example/Note/v1");
 		expect(el.textContent).toContain("create_note");
@@ -193,7 +199,7 @@ describe("AgentActivitySection (12d)", () => {
 	it("a hostile tool string renders as text, never markup", async () => {
 		installBridge([run()], [event({ tool: HOSTILE_TOOL })]);
 		const el = await mount();
-		await click(el.querySelector(".settings__activity-run-head"));
+		await click(el.querySelector(".fg-disclosure"));
 		expect(el.querySelector("img")).toBeNull();
 		expect(el.textContent).toContain(HOSTILE_TOOL);
 		expect((window as { __pwned_12d?: number }).__pwned_12d).toBeUndefined();
@@ -202,7 +208,7 @@ describe("AgentActivitySection (12d)", () => {
 	it("click-through dispatches the privileged open intent for the conversation", async () => {
 		const stub = installBridge([run({ conversationId: "conv-9" })]);
 		const el = await mount();
-		await click(el.querySelector(".settings__activity-run-head"));
+		await click(el.querySelector(".fg-disclosure"));
 		const buttons = [...el.querySelectorAll("button")];
 		const open = buttons.find((b) => b.textContent?.includes("Open conversation"));
 		await click(open ?? null);
@@ -212,7 +218,7 @@ describe("AgentActivitySection (12d)", () => {
 	it("an event's entity chip switches to per-entity agent history (target_entity_id query)", async () => {
 		const stub = installBridge([run()], [event({ targetEntityId: "ent-7" })]);
 		const el = await mount();
-		await click(el.querySelector(".settings__activity-run-head"));
+		await click(el.querySelector(".fg-disclosure"));
 		await click(el.querySelector(".settings__activity-entity"));
 		expect(stub.entityHistoryCalls).toEqual(["ent-7"]);
 		expect(el.querySelector('[data-testid="ai-activity-entity-history"]')).not.toBeNull();
@@ -254,7 +260,7 @@ describe("AgentActivitySection (12d)", () => {
 		});
 		bridge.undo = undo;
 		const el = await mount();
-		await click(el.querySelector(".settings__activity-run-head"));
+		await click(el.querySelector(".fg-disclosure"));
 		const panel = el.querySelector('[data-testid="agent-activity-run-changes"]');
 		expect(panel?.textContent).toContain("Edited");
 		expect(panel?.textContent).toContain("status: todo → done");
@@ -264,5 +270,69 @@ describe("AgentActivitySection (12d)", () => {
 		await click(button ?? null);
 		expect(undo).toHaveBeenCalledWith("run_1");
 		expect(panel?.querySelector('[role="status"]')?.textContent).toContain("“status” was edited");
+	});
+
+	it("Grid-5: the runs are a labelled grid; a denied run's row is tinted", async () => {
+		installBridge([run(), run({ id: "run_2", denialCount: 3, outcome: AgentRunOutcome.Refused })]);
+		const el = await mount();
+		const grid = el.querySelector('[data-testid="ai-activity-runs"] [role="grid"]');
+		expect(grid?.getAttribute("aria-label")).toBe("Agent activity");
+		const rows = [...el.querySelectorAll<HTMLElement>(".settings__activity-run")];
+		expect(rows.map((r) => r.classList.contains("settings__activity-run--denied"))).toEqual([
+			false,
+			true,
+		]);
+		expect(
+			rows[1]?.querySelector(".settings__activity-denial-badge")?.getAttribute("aria-label"),
+		).toBe("3 denials");
+	});
+
+	it("Grid-5: the disclosure opens and closes a run in place", async () => {
+		const stub = installBridge([run()], [event()]);
+		const el = await mount();
+		const disclosure = el.querySelector(".fg-disclosure");
+		expect(disclosure?.getAttribute("aria-expanded")).toBe("false");
+		await click(disclosure);
+		expect(el.querySelector(".fg-disclosure")?.getAttribute("aria-expanded")).toBe("true");
+		expect(el.querySelector('[data-testid="ai-activity-run-detail-run_1"]')).not.toBeNull();
+		expect(stub.eventsCalls).toEqual(["run_1"]);
+		await click(el.querySelector(".fg-disclosure"));
+		expect(el.querySelector('[data-testid="ai-activity-run-detail-run_1"]')).toBeNull();
+	});
+
+	it("Grid-5: Enter on the active run toggles it (shell/ai-activity.toggle-run)", async () => {
+		installBridge([run(), run({ id: "run_2" })]);
+		const el = await mount();
+		const grid = el.querySelector<HTMLElement>('[role="grid"]');
+		const press = async (key: string) => {
+			await act(async () => {
+				grid?.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+			});
+			await act(async () => {
+				await Promise.resolve();
+			});
+		};
+		await press("ArrowDown");
+		await press("ArrowDown");
+		await press("Enter");
+		expect(el.querySelector('[data-testid="ai-activity-run-detail-run_2"]')).not.toBeNull();
+		expect(el.querySelector('[data-testid="ai-activity-run-detail-run_1"]')).toBeNull();
+		await press("Enter");
+		expect(el.querySelector('[data-testid="ai-activity-run-detail-run_2"]')).toBeNull();
+	});
+
+	it("Grid-5: a header click sorts the loaded runs by start time", async () => {
+		installBridge([
+			run({ id: "run_new", agent: "agent.new", startedAt: NOW - 1_000 }),
+			run({ id: "run_old", agent: "agent.old", startedAt: NOW - 90_000 }),
+		]);
+		const el = await mount();
+		const agents = () =>
+			[...el.querySelectorAll('.settings__activity-run [data-key="agent"]')].map((c) =>
+				c.textContent?.trim(),
+			);
+		expect(agents()).toEqual(["agent.new", "agent.old"]);
+		await click(el.querySelector('.fg-head-cell[data-key="startedAt"]'));
+		expect(agents()).toEqual(["agent.old", "agent.new"]);
 	});
 });

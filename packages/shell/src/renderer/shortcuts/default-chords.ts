@@ -84,6 +84,10 @@ const DEFAULT_CHORDS: Record<string, string | null> = {
 	"shell/bin.purge": "Delete",
 	"shell/bin.purge.backspace": "Backspace",
 
+	// Settings → AI → Agent activity (Grid-5) — open / close the active run in
+	// the runs grid, bound through `rowShortcuts` in `ui/data-grid.tsx`.
+	"shell/ai-activity.toggle-run": "Enter",
+
 	// Settings → Devices (10.5b — pairing UX). Component-scoped — not in
 	// the user-rebindable shell layer; declared here so the registry path
 	// is uniform and the cheatsheet can surface them later.

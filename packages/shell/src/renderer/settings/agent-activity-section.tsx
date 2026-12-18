@@ -16,11 +16,11 @@
  *
  * Accessibility (workflow standard):
  *   - Keyboard: filters are the shared `SettingSelect` (fancy-menus keyboard
- *     model); the denials toggle and every row expander are native buttons
- *     with `aria-pressed` / `aria-expanded`. No raw key handling.
+ *     model); the denials toggle is a native button with `aria-pressed`. The
+ *     runs are a `<DataGrid>`: arrows move the active cell, Enter
+ *     (`shell/ai-activity.toggle-run`) or Alt+→/← open and close a run.
  *   - Screen reader: the denial badge carries a pluralized ICU label; the
- *     run list is a labelled `<ul>`; expanders name their panels via
- *     `aria-controls`.
+ *     run grid is labelled; each disclosure carries `aria-expanded`.
  *   - Discoverability: the section sits beside the AI usage panel in
  *     Settings → AI, always rendered — an empty vault shows the shared
  *     `<EmptyState>` explaining what will appear.
@@ -44,10 +44,21 @@ import {
 	RunChanges,
 	type RunChangesLabels,
 } from "@brainstorm-os/sdk/run-changes";
-import { useCallback, useEffect, useId, useState } from "react";
+import { presets } from "@react-fancy-grid/core/grid";
+import {
+	Align,
+	type GridConfig,
+	type GridCtx,
+	HeaderClick,
+	PropertyKind,
+	SourceKind,
+	defineGrid,
+} from "@react-fancy-grid/core/types";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { AgentActivityEventView, AgentActivityRunView } from "../../preload";
 import { t } from "../i18n/t";
 import { Button, ButtonSize, ButtonVariant } from "../ui/button";
+import { DataGrid, rowShortcuts } from "../ui/data-grid";
 import { Icon, IconName } from "../ui/icon";
 import { SettingSelect } from "./settings-controls";
 import "@brainstorm-os/sdk/empty-state.css";
@@ -210,20 +221,17 @@ function EventRow({
 	);
 }
 
-/** One run row: agent · surface · outcome · denial badge · time, expanding
- *  to its ordered events + click-through. */
-function RunRow({
+/** An expanded run's panel: its ordered events, what it changed (with undo),
+ *  and click-through. Mounted only while the run is open, so it fetches then. */
+function RunDetail({
 	run,
 	onEntityHistory,
 }: { run: AgentActivityRunView; onEntityHistory: (entityId: string) => void }) {
-	const [expanded, setExpanded] = useState(false);
 	const [events, setEvents] = useState<readonly AgentActivityEventView[] | null>(null);
 	const [changes, setChanges] = useState<AgentRunChanges | null>(null);
 	const [changesEpoch, setChangesEpoch] = useState(0);
-	const panelId = useId();
 
 	useEffect(() => {
-		if (!expanded || events !== null) return undefined;
 		const bridge = activityBridge();
 		if (!bridge) return undefined;
 		let live = true;
@@ -234,12 +242,11 @@ function RunRow({
 		return () => {
 			live = false;
 		};
-	}, [expanded, events, run.id]);
+	}, [run.id]);
 
 	// Agent-15 — the run's content diff, refetched after an undo.
 	// biome-ignore lint/correctness/useExhaustiveDependencies: changesEpoch is the intended refetch trigger.
 	useEffect(() => {
-		if (!expanded) return undefined;
 		const bridge = activityBridge();
 		if (!bridge || typeof bridge.changes !== "function") return undefined;
 		let live = true;
@@ -250,92 +257,174 @@ function RunRow({
 		return () => {
 			live = false;
 		};
-	}, [expanded, run.id, changesEpoch]);
+	}, [run.id, changesEpoch]);
 
 	return (
-		<li className="settings__activity-run" data-denied={run.denialCount > 0 || undefined}>
-			<button
-				type="button"
-				className="settings__activity-run-head"
-				aria-expanded={expanded}
-				aria-controls={panelId}
-				aria-label={
-					expanded
-						? t("shell.settings.ai.activity.collapseRun")
-						: t("shell.settings.ai.activity.expandRun")
-				}
-				onClick={() => setExpanded((v) => !v)}
-			>
-				<Icon name={expanded ? IconName.CaretUp : IconName.CaretDown} size={12} />
-				<span className="settings__activity-run-agent">{run.agent}</span>
-				<span className="settings__activity-run-surface">{surfaceLabel(run.surface)}</span>
-				<span className="settings__activity-run-outcome" data-outcome={run.outcome ?? "running"}>
-					{outcomeLabel(run.outcome)}
-				</span>
-				{run.denialCount > 0 ? (
-					<span
-						className="settings__activity-denial-badge"
-						aria-label={t("shell.settings.ai.activity.denials", { count: run.denialCount })}
-					>
-						<Icon name={IconName.Lock} size={11} />
-						{run.denialCount}
-					</span>
-				) : null}
-				<span className="settings__activity-run-time">{formatTs(run.startedAt)}</span>
-			</button>
-			{expanded ? (
-				<div className="settings__activity-run-detail" id={panelId}>
-					{events === null ? null : events.length === 0 ? (
-						<p className="settings__hint">{t("shell.settings.ai.activity.eventsEmpty")}</p>
-					) : (
-						<ul className="settings__activity-events">
-							{events.map((event) => (
-								<EventRow
-									key={`${event.runId}:${event.seq}`}
-									event={event}
-									onEntityHistory={onEntityHistory}
-								/>
-							))}
-						</ul>
-					)}
-					{changes && changes.changes.length > 0 ? (
-						<RunChanges
-							changes={changes}
-							labels={runChangesLabels()}
-							onOpenEntity={openEntity}
-							onUndo={() => {
-								const bridge = activityBridge();
-								if (!bridge) return Promise.reject(new Error("no bridge"));
-								return bridge.undo(run.id);
-							}}
-							onUndone={() => setChangesEpoch((n) => n + 1)}
-							testId="agent-activity-run-changes"
+		<div className="settings__activity-run-detail" data-testid={`ai-activity-run-detail-${run.id}`}>
+			{events === null ? null : events.length === 0 ? (
+				<p className="settings__hint">{t("shell.settings.ai.activity.eventsEmpty")}</p>
+			) : (
+				<ul className="settings__activity-events">
+					{events.map((event) => (
+						<EventRow
+							key={`${event.runId}:${event.seq}`}
+							event={event}
+							onEntityHistory={onEntityHistory}
 						/>
-					) : null}
-					<div className="settings__activity-run-actions">
-						{run.conversationId ? (
-							<Button
-								variant={ButtonVariant.Ghost}
-								size={ButtonSize.Md}
-								onClick={() => openEntity(run.conversationId as string)}
-							>
-								{t("shell.settings.ai.activity.openConversation")}
-							</Button>
-						) : null}
-						{run.workflowRunId ? (
-							<Button
-								variant={ButtonVariant.Ghost}
-								size={ButtonSize.Md}
-								onClick={() => openEntity(run.workflowRunId as string)}
-							>
-								{t("shell.settings.ai.activity.openWorkflowRun")}
-							</Button>
-						) : null}
-					</div>
-				</div>
+					))}
+				</ul>
+			)}
+			{changes && changes.changes.length > 0 ? (
+				<RunChanges
+					changes={changes}
+					labels={runChangesLabels()}
+					onOpenEntity={openEntity}
+					onUndo={() => {
+						const bridge = activityBridge();
+						if (!bridge) return Promise.reject(new Error("no bridge"));
+						return bridge.undo(run.id);
+					}}
+					onUndone={() => setChangesEpoch((n) => n + 1)}
+					testId="agent-activity-run-changes"
+				/>
 			) : null}
-		</li>
+			<div className="settings__activity-run-actions">
+				{run.conversationId ? (
+					<Button
+						variant={ButtonVariant.Ghost}
+						size={ButtonSize.Md}
+						onClick={() => openEntity(run.conversationId as string)}
+					>
+						{t("shell.settings.ai.activity.openConversation")}
+					</Button>
+				) : null}
+				{run.workflowRunId ? (
+					<Button
+						variant={ButtonVariant.Ghost}
+						size={ButtonSize.Md}
+						onClick={() => openEntity(run.workflowRunId as string)}
+					>
+						{t("shell.settings.ai.activity.openWorkflowRun")}
+					</Button>
+				) : null}
+			</div>
+		</div>
 	);
+}
+
+const RUN_ROW_PX = 40;
+
+function toggleExpanded(recordId: string, ctx: GridCtx<AgentActivityRunView>): void {
+	const open = ctx.view.expanded ?? [];
+	ctx.updateView({
+		expanded: open.includes(recordId) ? open.filter((id) => id !== recordId) : [...open, recordId],
+	});
+}
+
+/**
+ * The runs as a table that opens in place (BS-8): agent · surface · outcome ·
+ * denials · started, each run expanding to its `<RunDetail>`. The disclosure
+ * sits in the agent cell; Enter (`shell/ai-activity.toggle-run`) or Alt+→/←
+ * open and close the active run from the keyboard.
+ */
+export function runsGridConfig(
+	runs: readonly AgentActivityRunView[],
+	onEntityHistory: (entityId: string) => void,
+): GridConfig<AgentActivityRunView> {
+	return defineGrid<AgentActivityRunView>({
+		...presets.staticTable<AgentActivityRunView>({
+			features: {
+				cellNavigation: true,
+				rowExpansion: true,
+				sorting: { headerClick: HeaderClick.Sort, multi: false },
+			},
+			chrome: {
+				metrics: { rowHeights: { short: RUN_ROW_PX, medium: RUN_ROW_PX, tall: RUN_ROW_PX } },
+				rowClassName: (run) =>
+					run.denialCount > 0
+						? "settings__activity-run settings__activity-run--denied"
+						: "settings__activity-run",
+			},
+		}),
+		id: "ai-activity-runs",
+		properties: [
+			{
+				key: "agent",
+				kind: PropertyKind.Text,
+				name: t("shell.settings.ai.activity.colAgent"),
+				primary: true,
+				width: { flex: 1, min: 180 },
+			},
+			{
+				key: "surface",
+				kind: PropertyKind.Custom,
+				name: t("shell.settings.ai.activity.colSurface"),
+				width: { default: 120 },
+				compare: (a: string, b: string) => surfaceLabel(a).localeCompare(surfaceLabel(b)),
+				cell: { render: surfaceLabel, format: surfaceLabel },
+			},
+			{
+				key: "outcome",
+				kind: PropertyKind.Custom,
+				name: t("shell.settings.ai.activity.colOutcome"),
+				width: { default: 120 },
+				compare: (a: string | null, b: string | null) => outcomeLabel(a).localeCompare(outcomeLabel(b)),
+				cell: {
+					render: (outcome: string | null) => (
+						<span className="settings__activity-run-outcome" data-outcome={outcome ?? "running"}>
+							{outcomeLabel(outcome)}
+						</span>
+					),
+					format: outcomeLabel,
+				},
+			},
+			{
+				key: "denialCount",
+				kind: PropertyKind.Custom,
+				name: t("shell.settings.ai.activity.colDenials"),
+				align: Align.Right,
+				width: { default: 96 },
+				compare: (a: number, b: number) => a - b,
+				cell: {
+					render: (count: number) =>
+						count > 0 ? (
+							<span
+								className="settings__activity-denial-badge"
+								aria-label={t("shell.settings.ai.activity.denials", { count })}
+							>
+								<Icon name={IconName.Lock} size={11} />
+								{count}
+							</span>
+						) : null,
+					format: (count: number) => (count > 0 ? String(count) : ""),
+				},
+			},
+			{
+				key: "startedAt",
+				kind: PropertyKind.Custom,
+				name: t("shell.settings.ai.activity.colStarted"),
+				width: { default: 150 },
+				compare: (a: number, b: number) => a - b,
+				cell: {
+					render: (ms: number) => <span className="settings__activity-run-time">{formatTs(ms)}</span>,
+					format: formatTs,
+				},
+			},
+		],
+		source: { kind: SourceKind.Memory, records: [...runs], getId: (run) => run.id, readonly: true },
+		views: {
+			initial: [{ id: "runs", name: t("shell.settings.ai.activity.title") }],
+			expansion: {
+				render: (run) => <RunDetail run={run} onEntityHistory={onEntityHistory} />,
+				canExpand: () => true,
+			},
+		},
+		keyboard: {
+			onKeyDown: rowShortcuts<AgentActivityRunView>([
+				{ id: "shell/ai-activity.toggle-run", run: toggleExpanded },
+			]),
+		},
+	});
 }
 
 /** Per-entity agent history (the `target_entity_id` query + the
@@ -455,6 +544,8 @@ export function AgentActivitySection() {
 			.catch(() => undefined);
 	}, [runs, query]);
 
+	const runsConfig = useMemo(() => runsGridConfig(runs ?? [], setEntityFilter), [runs]);
+
 	const surfaceOptions = [
 		{ value: ALL, label: t("shell.settings.ai.activity.surfaceAll") },
 		{ value: AgentRunSurface.Chat as string, label: t(SURFACE_KEY[AgentRunSurface.Chat]) },
@@ -539,11 +630,13 @@ export function AgentActivitySection() {
 				/>
 			) : (
 				<>
-					<ul className="settings__activity-runs" aria-label={t("shell.settings.ai.activity.title")}>
-						{(runs ?? []).map((run) => (
-							<RunRow key={run.id} run={run} onEntityHistory={setEntityFilter} />
-						))}
-					</ul>
+					{runs !== null ? (
+						<DataGrid
+							config={runsConfig}
+							className="settings__activity-runs"
+							data-testid="ai-activity-runs"
+						/>
+					) : null}
 					{pageFull ? (
 						<Button variant={ButtonVariant.Ghost} size={ButtonSize.Md} onClick={loadMore}>
 							{t("shell.settings.ai.activity.loadMore")}
