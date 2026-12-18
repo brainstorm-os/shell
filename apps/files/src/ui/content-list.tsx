@@ -710,6 +710,10 @@ function ContentRow({
 	function onRowClick(event: React.MouseEvent) {
 		if (renaming) return;
 		store.selectRow(entity.id, modifierFrom(event));
+		// The grid's native drag claims the press and swallows the mousedown
+		// that would focus it, so arrows after a click need the focus put back.
+		const grid = rowRef.current?.closest<HTMLElement>('[role="grid"]');
+		if (grid && !grid.contains(document.activeElement)) grid.focus({ preventScroll: true });
 	}
 
 	return (

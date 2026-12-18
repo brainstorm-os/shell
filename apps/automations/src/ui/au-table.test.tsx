@@ -7,6 +7,7 @@
  */
 
 import { WorkflowRunStatus } from "@brainstorm-os/sdk-types";
+import { stubGridLayout } from "@brainstorm-os/sdk/fancy-grid/testing";
 import { openAnchoredMenu } from "@brainstorm-os/sdk/object-menu";
 import { act } from "react";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -21,14 +22,7 @@ vi.mock("@brainstorm-os/sdk/object-menu", () => ({
 	closeAnchoredMenu: vi.fn(),
 }));
 
-// jsdom lays nothing out; give the tables a viewport so the grid's column
-// virtualiser draws every column, as it does in a real window.
-beforeAll(() => {
-	vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(960);
-	vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(640);
-	vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(960);
-	vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(640);
-});
+beforeAll(stubGridLayout);
 
 afterAll(() => {
 	vi.restoreAllMocks();

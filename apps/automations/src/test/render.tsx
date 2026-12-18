@@ -4,7 +4,9 @@
  * react-yjs suite (no @testing-library dependency), inside the menu runtime the
  * app's root mounts. `renderInto` mounts a
  * node and returns the container + an `unmount`; `flush` lets effects /
- * microtask-coalesced state settle before assertions.
+ * microtask-coalesced state settle before assertions. A suite that draws a
+ * fancy-grid table calls `stubGridLayout()` from
+ * `@brainstorm-os/sdk/fancy-grid/testing` in `beforeAll`.
  */
 
 import { BrainstormMenuProvider } from "@brainstorm-os/sdk/menus";
@@ -12,13 +14,6 @@ import { type ReactNode, act } from "react";
 import { type Root, createRoot } from "react-dom/client";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-
-// jsdom has no `Element#scrollTo` and only logs for `window.scrollTo`; the
-// fancy-grid tables scroll both when they mount.
-if (typeof Element !== "undefined") {
-	Element.prototype.scrollTo ??= () => {};
-	window.scrollTo = () => {};
-}
 
 export type RenderHandle = {
 	container: HTMLDivElement;

@@ -6,9 +6,10 @@
  */
 
 import { type StoredAsset, StoredAssetKind } from "@brainstorm-os/sdk-types";
+import { stubGridLayout } from "@brainstorm-os/sdk/fancy-grid/testing";
 import { act } from "react";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { gridCell, gridRows, mountGrid, settle, stubGridLayout } from "../test/grid-harness";
+import { gridCell, gridRows, mountGrid, settle } from "../test/grid-harness";
 import { StoragePanel } from "./storage-panel";
 
 beforeAll(stubGridLayout);

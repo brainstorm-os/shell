@@ -1,28 +1,15 @@
 // @vitest-environment jsdom
 /**
  * Mounting a Files surface that draws through `@react-fancy-grid/core` in
- * jsdom: inside the menu runtime the app's root provides, with the layout
- * jsdom lacks stubbed so the grid's virtualisers draw rows and columns.
+ * jsdom: inside the menu runtime the app's root provides. Pair it with
+ * `stubGridLayout()` from `@brainstorm-os/sdk/fancy-grid/testing`.
  */
 
 import { BrainstormMenuProvider } from "@brainstorm-os/sdk/menus";
 import { type ReactNode, act } from "react";
 import { type Root, createRoot } from "react-dom/client";
-import { vi } from "vitest";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-
-const VIEWPORT = { width: 960, height: 640 };
-
-/** Call from `beforeAll`; undo with `vi.restoreAllMocks()`. */
-export function stubGridLayout(): void {
-	Element.prototype.scrollTo ??= () => {};
-	window.scrollTo = () => {};
-	vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(VIEWPORT.width);
-	vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(VIEWPORT.height);
-	vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(VIEWPORT.width);
-	vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(VIEWPORT.height);
-}
 
 export type GridHandle = {
 	container: HTMLDivElement;

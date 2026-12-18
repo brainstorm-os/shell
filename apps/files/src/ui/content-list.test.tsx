@@ -6,13 +6,14 @@
  * onto folders, OS files still uploading, group sections, and the empty state.
  */
 
+import { stubGridLayout } from "@brainstorm-os/sdk/fancy-grid/testing";
 import { act, useState } from "react";
 import { type Mock, afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { DEFAULT_FILE_FILTERS } from "../logic/filters";
 import { RenameStatus } from "../logic/rename";
 import { SelectionModifier } from "../logic/selection";
 import type { FilesStore } from "../store/use-files-store";
-import { mountGrid, settle, stubGridLayout, unmountGrids } from "../test/grid-harness";
+import { mountGrid, settle, unmountGrids } from "../test/grid-harness";
 import { type Entity, FILE_TYPE, FOLDER_TYPE } from "../types/entity";
 import { TileSize, ViewMode } from "../view-mode";
 import { ContentList } from "./content-list";
@@ -226,6 +227,7 @@ describe("ContentList", () => {
 		});
 		expect(handle.spy.selectRow).toHaveBeenCalledWith("e1", SelectionModifier.None);
 		expect(row("e1").dataset.selected).toBe("true");
+		expect(document.activeElement).toBe(grid());
 		await act(async () => {
 			row("e2").dispatchEvent(new MouseEvent("click", { bubbles: true, metaKey: true }));
 		});

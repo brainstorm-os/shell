@@ -3,10 +3,11 @@ import {
 	WORKFLOW_RUN_TYPE_URL,
 	WORKFLOW_TYPE_URL,
 } from "@brainstorm-os/sdk-types";
+import { stubGridLayout } from "@brainstorm-os/sdk/fancy-grid/testing";
 import { openAnchoredMenu } from "@brainstorm-os/sdk/object-menu";
 // @vitest-environment jsdom
 import { act } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { AutomationsApp } from "./app";
 import { SEEN_FAILED_RUNS_KEY } from "./logic/failure-badge";
 import { flush, gridCell, gridRows, renderInto } from "./test/render";
@@ -19,6 +20,11 @@ vi.mock("@brainstorm-os/sdk/object-menu", () => ({
 	openAnchoredMenu: vi.fn(),
 	closeAnchoredMenu: vi.fn(),
 }));
+
+beforeAll(stubGridLayout);
+afterAll(() => {
+	vi.restoreAllMocks();
+});
 
 afterEach(() => {
 	vi.mocked(openAnchoredMenu).mockClear();

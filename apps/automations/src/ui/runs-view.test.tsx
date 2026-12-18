@@ -17,11 +17,17 @@ import {
 	WORKFLOW_RUN_DENIED_ERROR_PREFIX,
 	WorkflowRunStatus,
 } from "@brainstorm-os/sdk-types";
+import { stubGridLayout } from "@brainstorm-os/sdk/fancy-grid/testing";
 import { act } from "react";
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { RunView } from "../logic/run-view";
 import { flush, renderInto } from "../test/render";
 import { RunsView } from "./runs-view";
+
+beforeAll(stubGridLayout);
+afterAll(() => {
+	vi.restoreAllMocks();
+});
 
 const NOW = Date.parse("2026-08-01T12:00:00.000Z");
 const MISSING_CAP = "entities.write:io.example/Note/v1";

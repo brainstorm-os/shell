@@ -278,6 +278,10 @@ export default defineConfig({
 				__dirname,
 				"packages/sdk/src/fancy-grid/fancy-grid.css",
 			),
+			"@brainstorm-os/sdk/fancy-grid/testing": resolve(
+				__dirname,
+				"packages/sdk/src/fancy-grid/testing.ts",
+			),
 			"@brainstorm-os/sdk/fancy-grid": resolve(__dirname, "packages/sdk/src/fancy-grid/index.ts"),
 			"@brainstorm-os/sdk/menus.css": resolve(__dirname, "packages/sdk/src/menus/menus.css"),
 			"@brainstorm-os/sdk/menus": resolve(__dirname, "packages/sdk/src/menus/index.ts"),

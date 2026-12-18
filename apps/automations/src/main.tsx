@@ -4,7 +4,7 @@ import "@brainstorm-os/sdk/empty-state.css";
 import "@react-fancy-grid/core/runtime.css";
 import "@brainstorm-os/sdk/fancy-grid.css";
 import { AppErrorBoundary } from "@brainstorm-os/sdk/error-boundary";
-import { BrainstormMenuProvider } from "@brainstorm-os/sdk/menus";
+import { BrainstormMenuProvider, mountMenuHost } from "@brainstorm-os/sdk/menus";
 import { getWidgetLaunch } from "@brainstorm-os/sdk/widget";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
@@ -24,14 +24,14 @@ document.body.classList.remove("is-booting");
 // compact recent-runs glance list instead of the full Automations app.
 const widgetLaunch = getWidgetLaunch();
 if (widgetLaunch) {
+	// The widget draws no grid, so its menus stay on the standalone host.
+	mountMenuHost();
 	createRoot(root).render(
 		<StrictMode>
 			<AppErrorBoundary appName="automations">
-				<BrainstormMenuProvider>
-					<AutomationsI18nProvider>
-						<AutomationsWidget launch={widgetLaunch} />
-					</AutomationsI18nProvider>
-				</BrainstormMenuProvider>
+				<AutomationsI18nProvider>
+					<AutomationsWidget launch={widgetLaunch} />
+				</AutomationsI18nProvider>
 			</AppErrorBoundary>
 		</StrictMode>,
 	);
