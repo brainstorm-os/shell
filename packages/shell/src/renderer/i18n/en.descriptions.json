@@ -394,7 +394,6 @@
   "shell.settings.network.ingress.revokeConfirm.title": "Confirm-dialog title shown before disabling inbound webhooks for Automations.",
   "shell.settings.network.ingress.title": "Settings → Privacy → Network: title of the section that grants or revokes the Automations app's inbound-webhook (network.ingress) capability.",
   "shell.settings.network.ingress.warning": "Explainer under the Automation-inbound section: enabling it lets Automations expose webhook endpoints external services POST to, running under the caps already granted.",
-  "shell.settings.network.perApp.requestCount": "Count of network requests an app has made, in the Settings → Privacy → Network per-app egress table. {count} is the integer request total; ICU plural picks the noun form.",
   "shell.settings.notifications.center.clear": "Button that clears all notifications from the center. Imperative, short.",
   "shell.settings.notifications.center.count": "Status line counting total + unread notifications. {count} total, {unread} unread; ICU plural picks the noun form.",
   "shell.settings.notifications.center.title": "Heading for the notification-center group in Settings → Notifications. Short noun phrase.",
@@ -762,5 +761,10 @@
   "shell.settings.backupMigration.schedule.restore": "Button on a restore point row; the first click asks for confirmation.",
   "shell.settings.backupMigration.schedule.restoreConfirm": "Second-click label on a restore point row: clicking again runs the restore.",
   "shell.settings.backupMigration.schedule.restoreDone": "Result line after a restore: how many objects came back and how many already existed.",
-  "shell.settings.backupMigration.schedule.restoreFailed": "Error line when a restore fails. {error} is the system error message."
+  "shell.settings.backupMigration.schedule.restoreFailed": "Error line when a restore fails. {error} is the system error message.",
+  "shell.settings.network.perApp.col.requests": "Per-app egress table column header — how many network requests the app made in the last 7 days. Noun, plural.",
+  "shell.settings.network.perApp.col.received": "Per-app egress table column header — bytes the app downloaded in the last 7 days. Past participle used as a noun.",
+  "shell.settings.network.perApp.col.sent": "Per-app egress table column header — bytes the app uploaded in the last 7 days. Past participle used as a noun.",
+  "shell.settings.network.perApp.col.lastSeen": "Per-app egress table column header — when the app last made a network request (a relative time such as '5 min ago').",
+  "shell.settings.network.recent.latencyValue": "Network requests table latency cell — the request's duration in milliseconds. {ms} is a whole number; keep the SI unit symbol 'ms'."
 }

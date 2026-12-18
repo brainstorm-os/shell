@@ -214,56 +214,46 @@
 	flex: 1;
 }
 
-/* ---------------- Per-app virtual list ---------------- */
+/* ---------------- Tables (network-egress-tables.tsx) ---------------- */
 
-.network-egress__virtual {
-	overflow: auto;
-	background: var(--color-surface-raised);
+.network-egress__table {
 	border: var(--border-width) solid var(--color-border-subtle);
 	border-radius: var(--radius-md);
+	overflow: hidden;
+	font-variant-numeric: tabular-nums;
 }
 
-.network-egress__virtual--per-app {
-	padding: var(--space-1);
-}
-
-.network-egress__per-app-row {
-	display: grid;
-	grid-template-columns: auto 1fr auto;
+.network-egress__app-cell {
+	display: flex;
 	align-items: center;
 	gap: var(--space-2);
-	padding: var(--space-2);
-	border-radius: var(--radius-sm);
-}
-
-.network-egress__per-app-row:hover {
-	background: var(--color-surface-overlay);
-}
-
-.network-egress__per-app-text {
-	display: flex;
-	flex-direction: column;
-	gap: 0;
 	min-width: 0;
 }
 
-.network-egress__per-app-name {
-	font-size: var(--text-size-md);
-	font-weight: var(--text-weight-medium);
-	color: var(--color-text-primary);
-}
-
-.network-egress__per-app-meta {
-	font-size: var(--text-size-xs);
-	color: var(--color-text-secondary);
-}
-
+.network-egress__app-cell-name,
 .network-egress__per-app-hosts {
-	font-size: var(--text-size-xs);
-	color: var(--color-text-tertiary);
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
+}
+
+.network-egress__per-app-hosts {
+	color: var(--color-text-tertiary);
+}
+
+.network-egress__request--refused,
+.network-egress__request--aborted,
+.network-egress__request--errored {
+	color: var(--color-text-secondary);
+}
+
+.network-egress__outcome--refused,
+.network-egress__outcome--errored {
+	color: var(--color-state-error);
+}
+
+.network-egress__outcome--aborted {
+	color: var(--color-state-warning);
 }
 
 /* ---------------- Requests table ---------------- */
@@ -282,73 +272,6 @@
 .network-egress__filter-input {
 	flex: 1;
 	min-width: 0;
-}
-
-.network-egress__virtual--requests {
-	display: flex;
-	flex-direction: column;
-}
-
-.network-egress__table-header,
-.network-egress__table-row {
-	display: grid;
-	grid-template-columns:
-		8ch /* timestamp */
-		minmax(8ch, 1.4fr) /* app */
-		6ch /* method */
-		minmax(10ch, 2fr) /* host */
-		6ch /* status */
-		8ch /* bytes */
-		8ch /* latency */
-		minmax(10ch, 1.4fr); /* reason (optional) */
-	column-gap: var(--space-2);
-	align-items: center;
-	padding: 0 var(--space-2);
-	font-size: var(--text-size-xs);
-	font-variant-numeric: tabular-nums;
-}
-
-.network-egress__table-header {
-	position: sticky;
-	top: 0;
-	background: var(--color-surface-raised);
-	border-bottom: var(--border-width) solid var(--color-border-subtle);
-	height: 28px;
-	z-index: 1;
-	font-weight: var(--text-weight-medium);
-	color: var(--color-text-secondary);
-}
-
-.network-egress__table-row {
-	height: 36px;
-	border-bottom: var(--border-width) solid var(--color-border-subtle);
-	color: var(--color-text-primary);
-}
-
-.network-egress__table-row--refused,
-.network-egress__table-row--aborted,
-.network-egress__table-row--errored {
-	color: var(--color-text-secondary);
-}
-
-.network-egress__col-app {
-	display: flex;
-	align-items: center;
-	gap: var(--space-1);
-	min-width: 0;
-}
-
-.network-egress__col-app-name {
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-
-.network-egress__col-host,
-.network-egress__col-reason {
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
 }
 
 /* ---------------- Collapsible blocked section ---------------- */

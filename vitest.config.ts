@@ -67,6 +67,7 @@ export default defineConfig({
 				"**/*.test.{ts,tsx}",
 				"**/*.d.ts",
 				"packages/shell/src/main/test-support/**",
+				"packages/shell/src/renderer/test-support/**",
 				"packages/shell/src/renderer/main.tsx",
 				"packages/shell/src/renderer/index.html",
 				"packages/*/dist/**",
