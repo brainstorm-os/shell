@@ -39,11 +39,11 @@ import { BackupFrequency } from "../../shared/backup-frequency";
 import { formatBytes } from "../format/relative-time";
 import { t, tIfKey } from "../i18n/t";
 import { Button, ButtonSize, ButtonVariant } from "../ui/button";
-import { Checkbox } from "../ui/checkbox";
 import { Icon, IconName } from "../ui/icon";
 import { Popover } from "../ui/popover";
 import { PopoverSize } from "../ui/popover-types";
 import { TextField, TextFieldSize } from "../ui/text-field";
+import { ImportMappingGrid, type MappingPatch, type MappingRow } from "./import-mapping-grid";
 import {
 	TransferRunSection,
 	TransferRunStatus,
@@ -58,10 +58,6 @@ import "./backup-migration-panel.css";
 /** Default import target — the Notes app's primary type. Prefer this when
  *  present in the registry so the picker never opens on a blank value. */
 const DEFAULT_IMPORT_TARGET_TYPE = "io.brainstorm.notes/Note/v1";
-
-/** One editable mapping row in the wizard (carries the inferred valueType for
- *  display alongside the user-editable property + include). */
-type MappingRow = ImportMappingEdit & { readonly valueType: string };
 
 type ImportPhase =
 	| { kind: "idle" }
@@ -821,7 +817,7 @@ function ImportSection() {
 		reset();
 	}, [phase, targetType, editsFor, reset]);
 
-	const updateRow = useCallback((column: string, patch: Partial<MappingRow>) => {
+	const updateRow = useCallback((column: string, patch: MappingPatch) => {
 		setRows((prev) => prev.map((r) => (r.column === column ? { ...r, ...patch } : r)));
 	}, []);
 
@@ -899,7 +895,7 @@ function ImportSection() {
 										total: phase.plan.total,
 									})}
 								</p>
-								<MappingEditor rows={rows} onChange={updateRow} />
+								<ImportMappingGrid rows={rows} onChange={updateRow} />
 							</>
 						)}
 					</ImportFlowPopover>
@@ -1511,56 +1507,5 @@ function NotionSection() {
 				</p>
 			)}
 		</div>
-	);
-}
-
-function MappingEditor({
-	rows,
-	onChange,
-}: {
-	rows: readonly MappingRow[];
-	onChange: (column: string, patch: Partial<MappingRow>) => void;
-}) {
-	if (rows.length === 0) return null;
-	return (
-		<table className="backup-migration__table" data-testid="backup-migration-mapping">
-			<thead>
-				<tr>
-					<th>{t("shell.settings.backupMigration.import.mapping.include")}</th>
-					<th>{t("shell.settings.backupMigration.import.mapping.column")}</th>
-					<th>{t("shell.settings.backupMigration.import.mapping.property")}</th>
-					<th>{t("shell.settings.backupMigration.import.mapping.type")}</th>
-				</tr>
-			</thead>
-			<tbody>
-				{rows.map((r) => (
-					<tr key={r.column} data-testid={`backup-migration-mapping-row-${r.column}`}>
-						<td>
-							<Checkbox
-								checked={r.include}
-								onChange={(next) => onChange(r.column, { include: next })}
-								label=""
-								aria-label={t("shell.settings.backupMigration.import.mapping.includeLabel", {
-									column: r.column,
-								})}
-							/>
-						</td>
-						<td>{r.column}</td>
-						<td>
-							<TextField
-								size={TextFieldSize.Sm}
-								value={r.property}
-								onChange={(next) => onChange(r.column, { property: next })}
-								disabled={!r.include}
-								aria-label={t("shell.settings.backupMigration.import.mapping.propertyLabel", {
-									column: r.column,
-								})}
-							/>
-						</td>
-						<td>{r.valueType}</td>
-					</tr>
-				))}
-			</tbody>
-		</table>
 	);
 }
