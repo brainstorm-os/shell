@@ -26,6 +26,9 @@ export function appBuildConfig(appDir: string) {
 	return {
 		root: resolve(appDir, "src"),
 		base: "./",
+		// Module workers: a library worker (the data grid's graph layout) sits
+		// in a code-split build, which Vite's default IIFE worker cannot be.
+		worker: { format: "es" },
 		build: {
 			outDir: resolve(appDir, "dist"),
 			emptyOutDir: true,

@@ -1,19 +1,23 @@
 /**
  * @vitest-environment jsdom
  *
- * Inline-edit affordances on the task row. The user complaint that
- * motivated this iteration: chips and name were read-only, so the app
- * felt like a flat todo list. These tests pin the click → callback wires
- * for each chip + the click-to-rename flow, so a future refactor can't
- * regress back to "you can only check off tasks".
+ * The task row the list and board draw (`<TaskRow>`): its glance-only chips,
+ * the three-state completion toggle, and the clicks it keeps for itself — the
+ * toggle, the tag chips and a Mod/Shift-click into the copy-set — while a plain
+ * click is left to the grid, which opens the task.
  */
 
-import { RecurrenceKind } from "@brainstorm-os/sdk-types";
+import { IconKind, RecurrenceKind } from "@brainstorm-os/sdk-types";
 import { SelectionModifier } from "@brainstorm-os/sdk/selection";
+import { act } from "react";
+import { type Root, createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { CompletionState } from "../logic/task-status";
 import type { Project } from "../types/project";
-import { Priority, type Task } from "../types/task";
-import { type TaskRowProps, renderTaskRow } from "./task-row";
+import { Priority, type Task, TaskStatus } from "../types/task";
+import { TaskRow, type TaskRowProps } from "./task-row";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 function task(overrides: Partial<Task> = {}): Task {
 	return {
@@ -47,12 +51,16 @@ function project(id: string, overrides: Partial<Project> = {}): Project {
 	};
 }
 
+const roots: Root[] = [];
+
 function mount(
 	task: Task,
 	overrides: Partial<TaskRowProps> = {},
 ): {
-	row: HTMLLIElement;
+	row: HTMLElement;
 	props: TaskRowProps;
+	/** A click handler around the row, standing in for the grid's open-on-click. */
+	outer: ReturnType<typeof vi.fn>;
 } {
 	const props: TaskRowProps = {
 		task,
@@ -61,18 +69,37 @@ function mount(
 		showProjectChip: true,
 		onToggleComplete: vi.fn(),
 		onPickIcon: vi.fn(),
-		onRenameTask: vi.fn(),
-		onOpenEdit: vi.fn(),
 		onSelectTask: vi.fn(),
-		objectMenuEnabled: true,
 		...overrides,
 	};
-	const row = renderTaskRow(props);
-	document.body.appendChild(row);
-	return { row, props };
+	const host = document.createElement("div");
+	document.body.appendChild(host);
+	const root = createRoot(host);
+	roots.push(root);
+	const outer = vi.fn();
+	act(() =>
+		root.render(
+			// biome-ignore lint/a11y/useKeyWithClickEvents: a test stand-in for the grid's row click.
+			<div onClick={outer}>
+				<TaskRow {...props} />
+			</div>,
+		),
+	);
+	const row = host.firstElementChild?.firstElementChild;
+	if (!(row instanceof HTMLElement)) throw new Error("no row");
+	return { row, props, outer };
+}
+
+function click(el: Element | null, init: MouseEventInit = {}): void {
+	act(() => {
+		el?.dispatchEvent(new MouseEvent("click", { bubbles: true, ...init }));
+	});
 }
 
 afterEach(() => {
+	act(() => {
+		for (const root of roots.splice(0)) root.unmount();
+	});
 	document.body.replaceChildren();
 });
 
@@ -208,8 +235,8 @@ describe("date chip suppression in date-grouped sections", () => {
 	const JUN_23 = new Date(2026, 5, 23, 9, 0, 0).getTime();
 	const JUN_24 = new Date(2026, 5, 24, 9, 0, 0).getTime();
 
-	function dateChipOf(row: HTMLElement): HTMLButtonElement | null {
-		return row.querySelector<HTMLButtonElement>('.task-row__chip[data-kind^="date"]');
+	function dateChipOf(row: HTMLElement): HTMLElement | null {
+		return row.querySelector<HTMLElement>('.task-row__chip[data-kind^="date"]');
 	}
 
 	it("suppresses the date chip when the row's date matches the section day", () => {
@@ -230,112 +257,143 @@ describe("date chip suppression in date-grouped sections", () => {
 	});
 });
 
-describe("row selection → inspector", () => {
-	it("clicking the row body fires onSelectTask with a plain (None) modifier", () => {
-		const { row, props } = mount(task());
-		row.querySelector<HTMLElement>(".task-row__body")?.click();
-		expect(props.onSelectTask).toHaveBeenCalledTimes(1);
-		expect(props.onSelectTask).toHaveBeenCalledWith(
-			expect.objectContaining({ id: "task-1" }),
-			SelectionModifier.None,
-		);
+describe("clicks the row keeps", () => {
+	it("a plain click on the body is left to the grid (no selection call)", () => {
+		const { row, props, outer } = mount(task());
+		click(row.querySelector(".task-row__body"));
+		expect(props.onSelectTask).not.toHaveBeenCalled();
+		expect(outer).toHaveBeenCalledTimes(1);
 	});
 
-	it("Cmd/Ctrl-clicking the row body fires onSelectTask with the Toggle modifier", () => {
+	it("Cmd/Ctrl-click toggles the task in the copy-set and Shift-click extends it", () => {
 		const { row, props } = mount(task());
-		const body = row.querySelector<HTMLElement>(".task-row__body");
-		body?.dispatchEvent(new MouseEvent("click", { bubbles: true, metaKey: true }));
-		expect(props.onSelectTask).toHaveBeenCalledWith(
+		const body = row.querySelector(".task-row__body");
+		click(body, { metaKey: true });
+		expect(props.onSelectTask).toHaveBeenLastCalledWith(
 			expect.objectContaining({ id: "task-1" }),
 			SelectionModifier.Toggle,
 		);
-	});
-
-	it("clicking the name label selects the row (does not enter rename)", () => {
-		const { row, props } = mount(task({ name: "Original" }));
-		row.querySelector<HTMLButtonElement>(".task-row__name-label")?.click();
-		expect(props.onSelectTask).toHaveBeenCalledTimes(1);
-		expect(row.querySelector(".task-row__name-input")).toBeNull();
-	});
-
-	it("clicking the toggle does NOT select the row", () => {
-		const { row, props } = mount(task());
-		row.querySelector<HTMLButtonElement>(".task-row__toggle")?.click();
-		expect(props.onToggleComplete).toHaveBeenCalledTimes(1);
-		expect(props.onSelectTask).not.toHaveBeenCalled();
-	});
-
-	it("glance chips are display-only spans (not interactive buttons)", () => {
-		const { row } = mount(task({ priority: Priority.High }));
-		const chip = row.querySelector<HTMLElement>('.task-row__chip[data-kind="priority"]');
-		expect(chip?.tagName).toBe("SPAN");
-	});
-
-	it("reflects the selected task via data-selected", () => {
-		const selected = mount(task(), { selectedTaskId: "task-1" });
-		expect(selected.row.dataset.selected).toBe("true");
-		const other = mount(task(), { selectedTaskId: "task-other" });
-		expect(other.row.dataset.selected).toBe("false");
-	});
-});
-
-describe("inline rename (double-click)", () => {
-	function requireInput(row: Element): HTMLInputElement {
-		const input = row.querySelector<HTMLInputElement>(".task-row__name-input");
-		if (!input) throw new Error("expected rename input to be mounted");
-		return input;
-	}
-
-	function enterRename(row: HTMLElement): void {
-		row
-			.querySelector<HTMLElement>(".task-row__name")
-			?.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
-	}
-
-	it("double-click on the name swaps in an input prefilled + selected", () => {
-		const { row } = mount(task({ name: "Original" }));
-		enterRename(row);
-		const input = row.querySelector<HTMLInputElement>(".task-row__name-input");
-		expect(input).not.toBeNull();
-		expect(input?.value).toBe("Original");
-	});
-
-	it("Enter commits the trimmed value and calls onRenameTask once", async () => {
-		const { row, props } = mount(task({ name: "Old" }));
-		enterRename(row);
-		const input = requireInput(row);
-		input.value = "  New name  ";
-		input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
-		// F-254 — the rename is deferred out of the key/blur dispatch via
-		// queueMicrotask, so it lands on the next microtask, not synchronously.
-		await Promise.resolve();
-		expect(props.onRenameTask).toHaveBeenCalledTimes(1);
-		expect(props.onRenameTask).toHaveBeenCalledWith(
+		click(body, { shiftKey: true });
+		expect(props.onSelectTask).toHaveBeenLastCalledWith(
 			expect.objectContaining({ id: "task-1" }),
-			"New name",
+			SelectionModifier.Range,
 		);
 	});
 
-	it("Escape cancels without firing onRenameTask", () => {
-		const { row, props } = mount(task({ name: "Old" }));
-		enterRename(row);
-		const input = requireInput(row);
-		input.value = "Never";
-		input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-		expect(props.onRenameTask).not.toHaveBeenCalled();
-		expect(row.querySelector(".task-row__name-input")).toBeNull();
+	it("a modifier click does not reach the grid (it would open the task)", () => {
+		const { row, outer } = mount(task());
+		click(row.querySelector(".task-row__body"), { metaKey: true });
+		expect(outer).not.toHaveBeenCalled();
 	});
 
-	it("blur commits, but unchanged value does not fire onRenameTask", () => {
-		const { row, props } = mount(task({ name: "Same" }));
-		enterRename(row);
-		const input = requireInput(row);
-		input.dispatchEvent(new Event("blur"));
-		expect(props.onRenameTask).not.toHaveBeenCalled();
+	it("reflects the copy-set via data-multiselected", () => {
+		expect(mount(task(), { multiSelected: true }).row.dataset.multiselected).toBe("true");
+		expect(mount(task()).row.dataset.multiselected).toBe("false");
+	});
+
+	it("the name is plain text, so a click on it opens the task like the rest of the row", () => {
+		const { row } = mount(task({ name: "Original" }));
+		const label = row.querySelector(".task-row__name-label");
+		expect(label?.tagName).toBe("SPAN");
+		expect(label?.textContent).toBe("Original");
+	});
+
+	it("the icon button opens the icon picker without opening the task", () => {
+		const { row, props, outer } = mount(task({ icon: { kind: IconKind.Emoji, value: "🍎" } }));
+		click(row.querySelector(".task-row__glyph"));
+		expect(props.onPickIcon).toHaveBeenCalledTimes(1);
+		expect(outer).not.toHaveBeenCalled();
+	});
+
+	it("no icon, no icon button", () => {
+		expect(mount(task()).row.querySelector(".task-row__glyph")).toBeNull();
+	});
+
+	it("draws the ⋯ object-menu button only with a menu", () => {
+		expect(mount(task()).row.querySelector(".task-row__more")).toBeNull();
+		const withMenu = mount(task(), { menuContext: () => null });
+		expect(withMenu.row.classList.contains("bs-object-menu__host--row")).toBe(true);
+		expect(withMenu.row.querySelector("button[aria-label]")).not.toBeNull();
 	});
 });
 
-describe("renderTaskRow — subtask progress badge (9.14.7)", () => {
+describe("completion toggle (9.14.17)", () => {
+	function toggleOf(row: HTMLElement): HTMLButtonElement {
+		const toggle = row.querySelector<HTMLButtonElement>(".task-row__toggle");
+		if (!toggle) throw new Error("no toggle");
+		return toggle;
+	}
+
+	it("is a tri-state checkbox: unchecked / checked / mixed, each with a state-naming label", () => {
+		const open = toggleOf(mount(task()).row);
+		expect(open.getAttribute("role")).toBe("checkbox");
+		expect(open.getAttribute("aria-checked")).toBe("false");
+		expect(open.getAttribute("aria-label")).toBe("Mark “Buy milk” done");
+		expect(open.querySelector("path")).toBeNull();
+
+		const doneRow = mount(task({ completedAt: 1 })).row;
+		expect(toggleOf(doneRow).getAttribute("aria-checked")).toBe("true");
+		expect(toggleOf(doneRow).querySelector("path")).not.toBeNull();
+		expect(doneRow.dataset.done).toBe("true");
+
+		const wontDoRow = mount(task({ statusKey: TaskStatus.Cancelled })).row;
+		const wontDo = toggleOf(wontDoRow);
+		expect(wontDo.getAttribute("aria-checked")).toBe("mixed");
+		expect(wontDo.dataset.completion).toBe(CompletionState.WontDo);
+		expect(wontDoRow.dataset.completion).toBe(CompletionState.WontDo);
+		expect(wontDoRow.dataset.done).toBe("false");
+		expect(wontDo.getAttribute("aria-label")).toBe("“Buy milk” won’t be done — reopen");
+	});
+
+	it("clicking it hands the task to the cycle handler and does not open the task", () => {
+		const { row, props, outer } = mount(task());
+		click(toggleOf(row));
+		expect(props.onToggleComplete).toHaveBeenCalledTimes(1);
+		expect(props.onSelectTask).not.toHaveBeenCalled();
+		expect(outer).not.toHaveBeenCalled();
+	});
+});
+
+describe("draft name (a card the board just made)", () => {
+	it("Enter commits the trimmed name", () => {
+		const commit = vi.fn();
+		const cancel = vi.fn();
+		const { row } = mount(task({ name: "" }), { nameEdit: { commit, cancel } });
+		const input = row.querySelector<HTMLInputElement>(".task-row__name-input");
+		if (!input) throw new Error("no input");
+		expect(document.activeElement).toBe(input);
+		act(() => {
+			const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+			setter?.call(input, "  Write tests  ");
+			input.dispatchEvent(new Event("input", { bubbles: true }));
+		});
+		act(() => {
+			input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+		});
+		expect(commit).toHaveBeenCalledWith("Write tests");
+		expect(cancel).not.toHaveBeenCalled();
+	});
+
+	it("Escape, or a blank blur, cancels", () => {
+		const commit = vi.fn();
+		const cancel = vi.fn();
+		const { row } = mount(task({ name: "" }), { nameEdit: { commit, cancel } });
+		const input = row.querySelector<HTMLInputElement>(".task-row__name-input");
+		act(() => {
+			input?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+		});
+		expect(cancel).toHaveBeenCalledTimes(1);
+
+		const blank = mount(task({ id: "task-2", name: "" }), { nameEdit: { commit, cancel } });
+		act(() => {
+			blank.row.querySelector<HTMLInputElement>(".task-row__name-input")?.blur();
+		});
+		expect(cancel).toHaveBeenCalledTimes(2);
+		expect(commit).not.toHaveBeenCalled();
+	});
+});
+
+describe("TaskRow — subtask progress badge (9.14.7)", () => {
 	it("renders an n/m badge when the task has subtasks", () => {
 		const { row } = mount(task(), { subtaskCount: { done: 1, total: 3 } });
 		const badge = row.querySelector(".task-row__subtasks");
@@ -357,7 +415,7 @@ describe("renderTaskRow — subtask progress badge (9.14.7)", () => {
 	});
 });
 
-describe("renderTaskRow — blocked flag (9.14.8)", () => {
+describe("TaskRow — blocked flag (9.14.8)", () => {
 	it("renders a Blocked flag when blocked", () => {
 		const { row } = mount(task(), { blocked: true });
 		expect(row.querySelector(".task-row__blocked")).not.toBeNull();
@@ -369,7 +427,7 @@ describe("renderTaskRow — blocked flag (9.14.8)", () => {
 	});
 });
 
-describe("renderTaskRow — time chip (9.14.13)", () => {
+describe("TaskRow — time chip (9.14.13)", () => {
 	it("shows logged / estimate when both set", () => {
 		const { row } = mount(task(), { estimateMinutes: 240, loggedMinutes: 60 });
 		const chip = row.querySelector(".task-row__time");
@@ -393,7 +451,7 @@ describe("renderTaskRow — time chip (9.14.13)", () => {
 	});
 });
 
-describe("renderTaskRow — tag chips (9.14.10)", () => {
+describe("TaskRow — tag chips (9.14.10)", () => {
 	it("renders a chip per tag (by label) and clicking fires onClickTag with the id", () => {
 		const onClickTag = vi.fn();
 		const { row } = mount(task(), {
@@ -414,7 +472,7 @@ describe("renderTaskRow — tag chips (9.14.10)", () => {
 	});
 });
 
-describe("renderTaskRow — assignee chip (9.14.15)", () => {
+describe("TaskRow — assignee chip (9.14.15)", () => {
 	it("renders the resolved assignee name as a display chip", () => {
 		const { row } = mount(task({ assigneeId: "person-1" }), { assigneeName: "Mira Chen" });
 		const chip = row.querySelector(".task-row__assignee");

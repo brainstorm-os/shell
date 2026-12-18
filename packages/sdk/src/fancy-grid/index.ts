@@ -3,7 +3,22 @@
  * view goes through to `@react-fancy-grid/core`: the SDK icon set, the grid's
  * strings in every app locale, and the shared object menu on right-click.
  * The theme half is the stylesheet `@brainstorm-os/sdk/fancy-grid.css`.
+ *
+ * Apps import the library itself through here too, the way
+ * `@brainstorm-os/sdk/menus` re-exports `@react-fancy-menus/core`: the
+ * package stays one SDK dependency, so every app resolves the same copy (one
+ * menu context, one React) without declaring it.
  */
+
+export * from "@react-fancy-grid/core";
+export {
+	BoardView,
+	CalendarView,
+	ChartView,
+	GalleryView,
+	GraphView,
+	TimelineView,
+} from "@react-fancy-grid/core/layouts";
 
 export {
 	type BrainstormGridOptions,

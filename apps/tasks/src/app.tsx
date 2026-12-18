@@ -4,12 +4,12 @@
  * the left sidebar, the search bar, the compiled-surface / board / timeline /
  * search content, the detail route, and the properties overlay — is React.
  *
- * The heavy per-surface DOM view-builders (`renderSurfaceView` / `renderBoardView`
- * / `renderTimelineView` / `renderSearchView` / `renderSidebar` /
- * `renderTaskDetailView`) are pure DOM factories that wire their own composite
- * keyboard, HTML5 DnD, and (via delegated listeners on their stable host slots)
- * the shared object menu; they mount behind ref boundaries (`useDomHost`). The
- * inspector body editor + the properties panel are persistent React roots.
+ * The content pane — the list surfaces, search, the board and the timeline —
+ * is fancy-grid views (`ui/task-views.tsx`) over the compiled task lists. Two
+ * DOM view-builders remain, the sidebar (`renderSidebar`) and the detail route
+ * (`renderTaskDetailView`); they mount behind ref boundaries (`useDomHost`)
+ * and take the shared object menu through delegated listeners. The inspector
+ * body editor + the properties panel are persistent React roots.
  *
  * Data source resolution mirrors Bookmarks:
  *   - **shell launch** (`window.brainstorm` present): hydrate from the
@@ -37,13 +37,14 @@ import {
 	type DelegatedMenuTarget,
 	type ObjectMenuContext,
 	type ObjectMenuRuntime,
+	type OpenObjectMenuOptions,
 	openAnchoredMenu,
 	openObjectMenu,
 } from "@brainstorm-os/sdk/object-menu";
 import { ObjectMenuMoreButton } from "@brainstorm-os/sdk/object-menu";
 import { readPanelOpen, writePanelOpen } from "@brainstorm-os/sdk/panel-state";
 import { PanelSide, PanelToggleButton, useAutoHidePanel } from "@brainstorm-os/sdk/panel-toggle";
-import { createIconPickerButton, openIconPicker } from "@brainstorm-os/sdk/picker-host";
+import { IconPickerButton, openIconPicker } from "@brainstorm-os/sdk/picker-host";
 import { PopoverBodyPadding, createPopoverElement } from "@brainstorm-os/sdk/popover";
 import { PresenceStack, usePresence, useSelf } from "@brainstorm-os/sdk/presence-stack";
 import {
@@ -56,7 +57,7 @@ import type { RecurrenceEditorLabels } from "@brainstorm-os/sdk/recurrence-edito
 import { createReminderScheduler } from "@brainstorm-os/sdk/reminder-schedule";
 import { attachResizable } from "@brainstorm-os/sdk/resizable";
 import { Searchbar } from "@brainstorm-os/sdk/searchbar";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DEMO_NOW, DEMO_PROJECTS, DEMO_TASKS } from "./demo/dataset";
 import { recurrenceLabels } from "./i18n/recurrence-labels";
 import { t } from "./i18n/t";
@@ -82,7 +83,7 @@ import {
 import { TaskAlertKind, taskAlertKind, taskReminderSources } from "./logic/task-reminders";
 import {
 	EMPTY_TASK_SELECTION,
-	SelectionModifier,
+	type SelectionModifier,
 	type TaskSelectionState,
 	applyTaskClick,
 	pruneTaskSelection,
@@ -116,15 +117,15 @@ import { IntentVerb } from "./types/intent";
 import type { Project } from "./types/project";
 import { TaskSurface, UPCOMING_GROUPINGS, UpcomingGrouping } from "./types/surface";
 import { Priority, type Task, TaskStatus } from "./types/task";
-import { renderBoardView } from "./ui/board-view";
 import { completionMenuItems } from "./ui/completion-menu";
 import { buildComposeForm } from "./ui/compose-view";
-import { bindDelegatedObjectMenu } from "./ui/delegated-object-menu";
+import { bindDelegatedObjectMenu, objectMenuLabels } from "./ui/delegated-object-menu";
 import {
 	type TaskDetailPropertiesHandle,
 	mountTaskDetailProperties,
 } from "./ui/detail-properties-mount";
 import { formatDateRelative } from "./ui/format-date";
+import { flatListModel, listModel } from "./ui/grid/list-model";
 import { projectHeaderMenuContext, taskHeaderMenuContext } from "./ui/header-object-menu";
 import { beginInlineEdit } from "./ui/inline-edit";
 import { type TaskInspectorHandle, mountTaskInspectorEditor } from "./ui/inspector-editor-mount";
@@ -132,12 +133,21 @@ import { renderLegacyNotesFallback, renderTaskDetailView } from "./ui/inspector-
 import { toObjectMenuRuntime } from "./ui/object-menu";
 import { renderQuickLookBody } from "./ui/quick-look-view";
 import { type SidebarSelection, renderSidebar } from "./ui/sidebar";
-import { renderSearchView, renderSurfaceView } from "./ui/surface-view";
-import { visibleTaskIdSequence } from "./ui/targeted-row-update";
 import { buildTaskExportItems } from "./ui/task-export";
 import { TaskPropertiesPanel } from "./ui/task-properties-panel";
-import { type TaskRowProps, renderTaskRow } from "./ui/task-row";
-import { TIMELINE_ZOOMS, TimelineZoom, renderTimelineView } from "./ui/timeline-view";
+import type { TaskRowProps } from "./ui/task-row";
+import {
+	SearchEmpty,
+	SurfaceEmpty,
+	SurfaceHeader,
+	TIMELINE_ZOOMS,
+	TaskBoardView,
+	TaskListView,
+	TaskTimelineView,
+	type TaskViewContext,
+	type TimelineMove,
+	TimelineZoom,
+} from "./ui/task-views";
 import { useDomHost } from "./ui/use-dom-child";
 
 type DataSource = "vault" | "demo";
@@ -208,7 +218,7 @@ const RECURRENCE_EDITOR_LABELS: RecurrenceEditorLabels = {
 	customPlaceholder: t("tasks.recurrence.customPlaceholder"),
 };
 
-const HIGHLIGHT_CLASS = "task-row--highlight";
+/** How long a just-made task stays marked after it lands. */
 const HIGHLIGHT_MS = 2200;
 
 const NAV_OPEN_KEY = "tasks:nav-open";
@@ -323,11 +333,6 @@ function newCommentId(): string {
 	return `comment-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
-function cssEscape(value: string): string {
-	if (typeof CSS !== "undefined" && typeof CSS.escape === "function") return CSS.escape(value);
-	return value.replace(/[^a-zA-Z0-9_-]/g, "\\$&");
-}
-
 /** Structural short-circuit so an equal-but-new `listAll()` snapshot doesn't
  *  re-render. Compares id + the fields that drive any visible chrome (the
  *  cheap-but-correct shape: same length, same id/updatedAt per row, in order).
@@ -427,14 +432,6 @@ function computeCounts(tasks: readonly Task[], now: number): Map<string, number>
 	}
 	for (const [pid, count] of perProject) counts.set(`project.${pid}`, count);
 	return counts;
-}
-
-function highlightTaskRow(host: Element, taskId: string): void {
-	const row = host.querySelector<HTMLElement>(`[data-task-id="${cssEscape(taskId)}"]`);
-	if (!row) return;
-	row.scrollIntoView({ block: "center", behavior: "smooth" });
-	row.classList.add(HIGHLIGHT_CLASS);
-	setTimeout(() => row.classList.remove(HIGHLIGHT_CLASS), HIGHLIGHT_MS);
 }
 
 export type TasksAppProps = {
@@ -586,8 +583,11 @@ export function TasksApp({ entityTitleSource }: TasksAppProps) {
 	const [renderNonce, setRenderNonce] = useState(0);
 	const bumpRender = useCallback(() => setRenderNonce((n) => n + 1), []);
 
-	// The task id to scroll-to + highlight after the next list paint.
-	const pendingHighlightRef = useRef<string | null>(null);
+	// The task to scroll to and mark in the current view (a just-made task, or
+	// one opened from elsewhere); cleared a beat after it lands.
+	const [highlightId, setHighlightId] = useState<string | null>(null);
+	const highlightIdRef = useRef(highlightId);
+	highlightIdRef.current = highlightId;
 
 	// Tasks whose legacy `notes` string has already been migrated this session.
 	const migratedNotesRef = useRef<Set<string>>(new Set());
@@ -621,7 +621,7 @@ export function TasksApp({ entityTitleSource }: TasksAppProps) {
 		const picked = pickInitialSelectionForLaunch(runtime?.launch, tasks, projects, nowAnchor());
 		if (picked) {
 			setSelectionState(picked.selection);
-			pendingHighlightRef.current = picked.highlightTaskId;
+			setHighlightId(picked.highlightTaskId);
 			bumpRender();
 		}
 	}, [source, tasks, projects, runtime, nowAnchor, bumpRender]);
@@ -850,15 +850,27 @@ export function TasksApp({ entityTitleSource }: TasksAppProps) {
 		[saveTask, nowAnchor],
 	);
 
+	const boardDraft = useCallback(
+		(statusKey: string): Task =>
+			composeTask({ name: "", statusKey }, { id: newEntityId(), now: nowAnchor() }),
+		[nowAnchor],
+	);
 	const addTaskFromBoard = useCallback(
-		(name: string, statusKey: string) => {
+		(draft: Task, name: string): Task => {
 			const now = nowAnchor();
-			const task = composeTask({ name, statusKey }, { id: newEntityId(), now });
-			if (statusKey === TaskStatus.Done) task.completedAt = now;
-			pendingHighlightRef.current = task.id;
+			const task: Task = { ...draft, name, createdAt: now, updatedAt: now };
+			if (task.statusKey === TaskStatus.Done) task.completedAt = now;
+			setHighlightId(task.id);
 			saveTask(task);
+			return task;
 		},
 		[saveTask, nowAnchor],
+	);
+	const moveTaskOnTimeline = useCallback(
+		(taskId: string, move: TimelineMove) => {
+			patchTask(taskId, (existing) => ({ ...existing, ...move, updatedAt: nowAnchor() }));
+		},
+		[patchTask, nowAnchor],
 	);
 
 	const createSubtask = useCallback(
@@ -1097,35 +1109,18 @@ export function TasksApp({ entityTitleSource }: TasksAppProps) {
 	taskSelectionRef.current = taskSelection;
 
 	// ── Multi-select (Mod/Shift-click) ──────────────────────────────────
-	const contentSlotRef = useRef<HTMLDivElement | null>(null);
 	const sidebarSlotRef = useRef<HTMLDivElement | null>(null);
+	// The ids the content pane shows, top to bottom — set where the view is
+	// built, read by the shift-range and the copy/select-all shortcuts.
+	const visibleIdsRef = useRef<readonly string[]>([]);
 
-	const paintMultiSelection = useCallback((sel: TaskSelectionState) => {
-		const host = contentSlotRef.current;
-		if (!host) return;
-		for (const el of host.querySelectorAll<HTMLElement>("[data-task-id]")) {
-			const id = el.dataset.taskId;
-			el.dataset.multiselected = String(id !== undefined && sel.selected.has(id));
-		}
+	const onSelectTask = useCallback((task: Task, modifier: SelectionModifier) => {
+		setTaskSelection((sel) => applyTaskClick(sel, task.id, modifier, visibleIdsRef.current));
 	}, []);
-
-	const onSelectTask = useCallback(
-		(task: Task, modifier: SelectionModifier = SelectionModifier.None) => {
-			if (modifier !== SelectionModifier.None) {
-				const order = visibleTaskIdSequence(contentSlotRef.current ?? document.createElement("div"));
-				const next = applyTaskClick(taskSelectionRef.current, task.id, modifier, order);
-				setTaskSelection(next);
-				paintMultiSelection(next);
-				return;
-			}
-			openTask(task);
-		},
-		[openTask, paintMultiSelection],
-	);
 
 	const selectedTasksInVisibleOrder = useCallback((): Task[] => {
 		const byId = indexById(dataRef.current.tasks);
-		return visibleTaskIdSequence(contentSlotRef.current ?? document.createElement("div"))
+		return visibleIdsRef.current
 			.filter((id) => taskSelectionRef.current.selected.has(id))
 			.map((id) => byId.get(id))
 			.filter((task): task is Task => task !== undefined);
@@ -1138,12 +1133,8 @@ export function TasksApp({ entityTitleSource }: TasksAppProps) {
 	}, [selectedTasksInVisibleOrder]);
 
 	const selectAllVisibleTasks = useCallback(() => {
-		const next = selectAllTasks(
-			visibleTaskIdSequence(contentSlotRef.current ?? document.createElement("div")),
-		);
-		setTaskSelection(next);
-		paintMultiSelection(next);
-	}, [paintMultiSelection]);
+		setTaskSelection(selectAllTasks(visibleIdsRef.current));
+	}, []);
 
 	// ── Toggles ─────────────────────────────────────────────────────────
 	const toggleNav = useCallback(() => {
@@ -1249,7 +1240,7 @@ export function TasksApp({ entityTitleSource }: TasksAppProps) {
 				);
 				saveTask(task);
 				handle.close();
-				pendingHighlightRef.current = task.id;
+				setHighlightId(task.id);
 				setSelectedTaskId(null);
 				const isToday = task.scheduledAt !== null && task.scheduledAt <= endOfToday(nowAnchor());
 				setSelectionState(
@@ -1298,7 +1289,7 @@ export function TasksApp({ entityTitleSource }: TasksAppProps) {
 			if (!next) return;
 			setSelectionState(next.selection);
 			setSelectedTaskId(null);
-			pendingHighlightRef.current = next.highlightTaskId;
+			setHighlightId(next.highlightTaskId);
 			bumpRender();
 		},
 		[nowAnchor, bumpRender],
@@ -1332,8 +1323,8 @@ export function TasksApp({ entityTitleSource }: TasksAppProps) {
 
 	const quickLookTarget = useCallback((): Task | null => {
 		const all = dataRef.current.tasks;
-		if (pendingHighlightRef.current) {
-			const pending = all.find((x) => x.id === pendingHighlightRef.current);
+		if (highlightIdRef.current) {
+			const pending = all.find((x) => x.id === highlightIdRef.current);
 			if (pending) return pending;
 		}
 		const sel = selectionRef.current;
@@ -1419,18 +1410,6 @@ export function TasksApp({ entityTitleSource }: TasksAppProps) {
 	// PRES-3 — who's-here on the open task (cross-device in the shell). Rendered
 	// in the header; empty (nothing shown) when no task is open or standalone.
 	const taskPeers = usePresence(openTaskRecord?.id ?? null, TASK_TYPE, useSelf());
-
-	// Prune copy-set ids the current list no longer paints.
-	// biome-ignore lint/correctness/useExhaustiveDependencies: deps list every input that changes the painted set; the host is read live.
-	useEffect(() => {
-		if (openTaskRecord !== null) return;
-		const host = contentSlotRef.current;
-		if (!host) return;
-		setTaskSelection((sel) => {
-			if (sel.selected.size === 0) return sel;
-			return pruneTaskSelection(sel, visibleTaskIdSequence(host));
-		});
-	}, [openTaskRecord, tasks, selection, searchQuery, activeTag, showCompleted, renderNonce]);
 
 	// ── Object-menu target resolver (delegated listeners) ───────────────
 	const resolveMenuTarget = useCallback(
@@ -1657,196 +1636,259 @@ export function TasksApp({ entityTitleSource }: TasksAppProps) {
 	const searchQueryRef = useRef(searchQuery);
 	searchQueryRef.current = searchQuery;
 
-	// ── Content view-builder (DOM) behind a ref boundary ────────────────
-	const now = nowAnchor();
-	const rowPropsFor = useCallback(
-		(task: Task, atNow: number): TaskRowProps => {
-			const showProjectChip =
-				searchQueryRef.current.length > 0 || selectionRef.current.kind !== TaskSurface.Project;
-			return {
-				task,
-				now: atNow,
-				projectsById: projectsById(),
-				showProjectChip,
-				onToggleComplete,
-				onPickIcon,
-				onRenameTask,
-				onOpenEdit: openEditPopover,
-				onSelectTask,
-				selectedTaskId: selectedTaskIdRef.current,
-				multiSelected: taskSelectionRef.current.selected.has(task.id),
-				objectMenuEnabled,
-				subtaskCount: subtaskProgress(dataRef.current.tasks, task.id),
-				blocked: isBlocked(task, indexById(dataRef.current.tasks)),
-				estimateMinutes: task.estimateMinutes ?? null,
-				loggedMinutes: task.loggedMinutes ?? null,
-				tags: (task.tags ?? []).map((id) => ({ id, label: tagLabel(id) })),
-				onClickTag: setActiveTagFilter,
-				assigneeName:
-					task.assigneeId !== null
-						? (getEntityTitle(task.assigneeId) ?? t("tasks.row.assignee.fallback"))
-						: null,
-			};
-		},
-		[
-			projectsById,
+	// ── Content: the list / board / timeline views ──────────────────────
+	// `now` is read once per data change, not per render, so the views'
+	// renderers keep their identity between unrelated renders.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: re-read the clock whenever the data or the surface changes.
+	const now = useMemo(() => nowAnchor(), [nowAnchor, tasks, selection, renderNonce]);
+	const projectsMap = useMemo(() => new Map(projects.map((p) => [p.id, p])), [projects]);
+	const tasksById = useMemo(() => indexById(tasks), [tasks]);
+
+	const taskMenuOptions = useCallback((task: Task): OpenObjectMenuOptions | null => {
+		const runtime = objectMenuRuntimeRef.current;
+		const target = runtime ? resolveMenuTargetRef.current(task.id) : null;
+		if (!runtime || !target) return null;
+		return {
+			target: { entityId: task.id, entityType: target.entityType, label: target.label },
+			runtime,
+			labels: objectMenuLabels(),
+			...(target.extraItems ? { extraItems: target.extraItems } : {}),
+			...(target.onRemove ? { onRemove: target.onRemove } : {}),
+		};
+	}, []);
+
+	const showProjectChip = searchQuery.length > 0 || selection.kind !== TaskSurface.Project;
+	// biome-ignore lint/correctness/useExhaustiveDependencies: `renderNonce` repaints the assignee names once the entity titles hydrate.
+	const rowProps = useCallback(
+		(task: Task): TaskRowProps => ({
+			task,
+			now,
+			projectsById: projectsMap,
+			showProjectChip,
 			onToggleComplete,
 			onPickIcon,
-			onRenameTask,
-			openEditPopover,
 			onSelectTask,
+			multiSelected: taskSelection.selected.has(task.id),
+			...(objectMenuEnabled ? { menuContext: () => taskMenuOptions(task) } : {}),
+			subtaskCount: subtaskProgress(tasks, task.id),
+			blocked: isBlocked(task, tasksById),
+			estimateMinutes: task.estimateMinutes ?? null,
+			loggedMinutes: task.loggedMinutes ?? null,
+			tags: (task.tags ?? []).map((id) => ({ id, label: tagLabel(id) })),
+			onClickTag: setActiveTagFilter,
+			assigneeName:
+				task.assigneeId !== null
+					? (getEntityTitle(task.assigneeId) ?? t("tasks.row.assignee.fallback"))
+					: null,
+		}),
+		[
+			now,
+			projectsMap,
+			showProjectChip,
+			onToggleComplete,
+			onPickIcon,
+			onSelectTask,
+			taskSelection,
 			objectMenuEnabled,
-			setActiveTagFilter,
+			taskMenuOptions,
+			tasks,
+			tasksById,
 			tagLabel,
+			setActiveTagFilter,
+			renderNonce,
 		],
 	);
+	const viewCtx = useMemo<TaskViewContext>(
+		() => ({
+			rowProps,
+			onOpenTask: openTask,
+			menuFor: objectMenuEnabled ? taskMenuOptions : undefined,
+			highlightId,
+		}),
+		[rowProps, openTask, objectMenuEnabled, taskMenuOptions, highlightId],
+	);
 
-	// biome-ignore lint/correctness/useExhaustiveDependencies: `now` + the rowPropsFor closure carry the live render inputs; deps list the state the builder branches on.
-	const buildContent = useCallback((): HTMLElement => {
-		const host = document.createElement("div");
-		// `display: contents` so the host generates no box — the surface/timeline
-		// child becomes a direct flex child of `.tasks-content`, letting the
-		// timeline's `height: 100%` resolve (otherwise its sticky axis + toolbar
-		// scroll away inside the outer `.tasks-content` overflow).
-		host.style.display = "contents";
-		const map = projectsById();
-		const visible = activeTag !== null ? tasksWithTag(tasks, activeTag) : tasks;
-		if (searchQuery.length > 0) {
-			const results =
-				searchHits !== null
-					? taskSearchFromHits(tasks, searchHits)
-					: localTaskMatch(tasks, searchQuery);
-			host.replaceChildren(
-				renderSearchView({
-					tasks: results,
-					query: searchQuery,
-					rowProps: (task) => rowPropsFor(task, now),
-				}),
-			);
-			return host;
-		}
-		if (selection.kind === TaskSurface.Board) {
-			host.replaceChildren(
-				renderBoardView({
-					columns: compileBoard(visible, BOARD_STATUS_ORDER),
-					labelFor: statusLabelFor,
-					renderCard: (task) => renderTaskRow(rowPropsFor(task, now)),
-					onMoveToStatus: moveTaskToStatus,
-					onAddTask: addTaskFromBoard,
-					selectedTaskId,
-					onSelectTask,
-					onOpenEdit: openEditPopover,
-				}),
-			);
-			return host;
-		}
-		if (selection.kind === TaskSurface.Timeline) {
-			const dated = showCompleted ? visible : visible.filter((x) => !isClosed(x));
-			host.replaceChildren(
-				renderTimelineView({
-					model: compileGantt(dated, now, tasks),
-					now,
-					selectedTaskId,
-					zoom: timelineZoom,
-					onSetZoom: onSetTimelineZoom,
-					onSelectTask,
-					onOpenEdit: openEditPopover,
-				}),
-			);
-			return host;
-		}
-		const compiled = compileSurfaceFromSelection(
+	const isBoard = selection.kind === TaskSurface.Board;
+	const isTimeline = selection.kind === TaskSurface.Timeline;
+	const visible = useMemo(
+		() => (activeTag !== null ? tasksWithTag(tasks, activeTag) : tasks),
+		[tasks, activeTag],
+	);
+	const searchResults = useMemo(() => {
+		if (searchQuery.length === 0) return null;
+		return searchHits !== null
+			? taskSearchFromHits(tasks, searchHits)
+			: localTaskMatch(tasks, searchQuery);
+	}, [tasks, searchQuery, searchHits]);
+	const boardColumns = useMemo(
+		() => (searchResults === null && isBoard ? compileBoard(visible, BOARD_STATUS_ORDER) : null),
+		[searchResults, isBoard, visible],
+	);
+	const gantt = useMemo(() => {
+		if (searchResults !== null || !isTimeline) return null;
+		return compileGantt(showCompleted ? visible : visible.filter((x) => !isClosed(x)), now, tasks);
+	}, [searchResults, isTimeline, visible, showCompleted, now, tasks]);
+	const compiled = useMemo(() => {
+		if (searchResults !== null || isBoard || isTimeline) return null;
+		return compileSurfaceFromSelection(
 			visible,
 			selection,
 			showCompleted,
 			now,
 			upcomingGrouping,
-			(projectId) => map.get(projectId)?.name ?? null,
+			(projectId) => projectsMap.get(projectId)?.name ?? null,
 			sort,
 		);
-		const project =
-			selection.kind === TaskSurface.Project ? (map.get(selection.projectId) ?? null) : null;
-		host.replaceChildren(
-			renderSurfaceView({
-				surface: compiled,
-				now,
-				project,
-				projectsById: map,
-				showCompleted,
-				onToggleShowCompleted,
-				upcomingGrouping,
-				onSetUpcomingGrouping,
-				sort,
-				onSetSort,
-				rowProps: (task) => rowPropsFor(task, now),
-				...(objectMenuRuntime ? { objectMenuRuntime } : {}),
-				onPickProjectIcon,
-				icons: getBrainstorm()?.services.icons,
-				...(repository ? { onRemoveProject, onRenameProject, onReorderTasks } : {}),
-			}),
-		);
-		return host;
 	}, [
-		tasks,
+		searchResults,
+		isBoard,
+		isTimeline,
+		visible,
 		selection,
-		searchQuery,
-		searchHits,
-		activeTag,
 		showCompleted,
+		now,
 		upcomingGrouping,
+		projectsMap,
 		sort,
-		timelineZoom,
-		onSetTimelineZoom,
-		selectedTaskId,
-		renderNonce,
-		rowPropsFor,
-		projectsById,
-		moveTaskToStatus,
-		addTaskFromBoard,
-		onSelectTask,
-		openEditPopover,
-		onToggleShowCompleted,
-		onSetUpcomingGrouping,
-		onSetSort,
-		objectMenuRuntime,
-		onPickProjectIcon,
-		repository,
-		onRemoveProject,
-		onRenameProject,
-		onReorderTasks,
 	]);
+	const list = useMemo(() => {
+		if (searchResults !== null) return flatListModel(searchResults);
+		return compiled ? listModel(compiled, now) : null;
+	}, [searchResults, compiled, now]);
 
-	const contentHostRef = useDomHost(buildContent, [buildContent]);
+	const visibleIds = useMemo<readonly string[]>(() => {
+		if (list) return list.records.map((task) => task.id);
+		if (boardColumns) return boardColumns.flatMap((column) => column.tasks.map((task) => task.id));
+		if (gantt) return gantt.rows.map((row) => row.task.id);
+		return [];
+	}, [list, boardColumns, gantt]);
+	visibleIdsRef.current = visibleIds;
 
-	// Wire the delegated object-menu once per stable content slot. The slot
-	// survives `replaceChildren` (and the open↔list route swap remounts the
-	// host div, so the effect re-binds when the list host reappears — the
-	// binder is idempotent per element).
-	// biome-ignore lint/correctness/useExhaustiveDependencies: re-bind keyed on the route swap; runtime + resolver read live through refs.
+	// Drop copy-set ids the current view no longer shows.
 	useEffect(() => {
-		if (!objectMenuEnabled) return;
-		const host = contentSlotRef.current;
-		if (!host) return;
-		bindDelegatedObjectMenu(
-			host,
-			() => objectMenuRuntimeRef.current,
-			(id) => resolveMenuTargetRef.current(id),
+		if (openTaskRecord !== null) return;
+		setTaskSelection((sel) => (sel.selected.size === 0 ? sel : pruneTaskSelection(sel, visibleIds)));
+	}, [openTaskRecord, visibleIds]);
+
+	// A just-made task stays marked for a beat after it lands, then the mark
+	// clears so the next one can take it.
+	const highlightLanded = highlightId !== null && tasks.some((x) => x.id === highlightId);
+	useEffect(() => {
+		if (!highlightLanded) return;
+		const timer = setTimeout(() => setHighlightId(null), HIGHLIGHT_MS);
+		return () => clearTimeout(timer);
+	}, [highlightLanded]);
+
+	const surfaceProject =
+		selection.kind === TaskSurface.Project ? (projectsMap.get(selection.projectId) ?? null) : null;
+	const onSurfaceTitleContextMenu = useCallback(
+		(event: React.MouseEvent) => {
+			const runtime = objectMenuRuntimeRef.current;
+			const sel = selectionRef.current;
+			if (!runtime || sel.kind !== TaskSurface.Project) return;
+			const live = dataRef.current.projects.find((p) => p.id === sel.projectId);
+			if (!live) return;
+			const ctx = projectHeaderMenuContext({
+				project: live,
+				runtime,
+				...(repository ? { onRemove: () => onRemoveProject(live) } : {}),
+			});
+			if (!ctx) return;
+			event.preventDefault();
+			void openObjectMenu({ x: event.clientX, y: event.clientY }, ctx);
+		},
+		[repository, onRemoveProject],
+	);
+
+	let content: ReactNode = null;
+	if (searchResults !== null && list) {
+		content = (
+			<section className="tasks-surface" data-surface="search">
+				<SurfaceHeader title={t("tasks.search.title")} count={searchResults.length} />
+				{list.records.length === 0 ? (
+					<SearchEmpty query={searchQuery} />
+				) : (
+					<TaskListView
+						key="search"
+						view={viewCtx}
+						gridId="tasks-search"
+						model={list}
+						ariaLabel={t("tasks.search.title")}
+					/>
+				)}
+			</section>
 		);
-	}, [objectMenuEnabled, selectedTaskId]);
-
-	// Highlight + scroll the pending row after the list paints (handles the
-	// repo round-trip: the new task arrives a tick later).
-	// biome-ignore lint/correctness/useExhaustiveDependencies: fires after the list repaints (tasks / renderNonce); openTaskRecord gates it to the list.
-	useEffect(() => {
-		const target = pendingHighlightRef.current;
-		if (target === null || openTaskRecord !== null) return;
-		if (!tasks.some((x) => x.id === target)) return;
-		pendingHighlightRef.current = null;
-		const host = contentSlotRef.current;
-		if (!host) return;
-		const raf = requestAnimationFrame(() => highlightTaskRow(host, target));
-		return () => cancelAnimationFrame(raf);
-	}, [tasks, openTaskRecord, renderNonce]);
+	} else if (boardColumns) {
+		content = (
+			<TaskBoardView
+				view={viewCtx}
+				columns={boardColumns}
+				labelFor={statusLabelFor}
+				onMoveToStatus={moveTaskToStatus}
+				draftFor={boardDraft}
+				onCreate={addTaskFromBoard}
+			/>
+		);
+	} else if (gantt) {
+		content = (
+			<TaskTimelineView
+				view={viewCtx}
+				model={gantt}
+				now={now}
+				zoom={timelineZoom}
+				onZoomChange={onSetTimelineZoom}
+				onMove={moveTaskOnTimeline}
+			/>
+		);
+	} else if (compiled && list) {
+		const surface = compiled.surface;
+		const surfaceKey = surfaceProject ? `project-${surfaceProject.id}` : surface;
+		const reorderable = surface === TaskSurface.Inbox || surface === TaskSurface.Project;
+		content = (
+			<section className="tasks-surface" data-surface={surface}>
+				<SurfaceHeader
+					title={headerTitleText(selection, surfaceProject)}
+					count={compiled.count}
+					leading={
+						surfaceProject ? (
+							<IconPickerButton
+								value={surfaceProject.icon ?? null}
+								ariaLabel={t("tasks.header.iconPicker.open")}
+								size={22}
+								icons={getBrainstorm()?.services.icons}
+								onChange={(icon) => onPickProjectIcon(surfaceProject.id, icon)}
+							/>
+						) : undefined
+					}
+					onRename={
+						surfaceProject && repository ? (name) => onRenameProject(surfaceProject.id, name) : undefined
+					}
+					onTitleContextMenu={
+						surfaceProject && objectMenuEnabled ? onSurfaceTitleContextMenu : undefined
+					}
+					showCompleted={{ value: showCompleted, onToggle: onToggleShowCompleted }}
+					sort={{ value: sort, onChange: onSetSort }}
+					grouping={
+						surface === TaskSurface.Upcoming
+							? { value: upcomingGrouping, onChange: onSetUpcomingGrouping }
+							: undefined
+					}
+				/>
+				{compiled.count === 0 ? (
+					<SurfaceEmpty surface={surface} />
+				) : (
+					<TaskListView
+						key={surfaceKey}
+						view={viewCtx}
+						gridId={`tasks-${surface}`}
+						model={list}
+						ariaLabel={headerTitleText(selection, surfaceProject)}
+						onReorder={repository && reorderable ? onReorderTasks : undefined}
+					/>
+				)}
+			</section>
+		);
+	}
 
 	// ── Sidebar (DOM) behind a ref boundary ─────────────────────────────
 	// biome-ignore lint/correctness/useExhaustiveDependencies: `now` carried with tasks.
@@ -2095,20 +2137,6 @@ export function TasksApp({ entityTitleSource }: TasksAppProps) {
 		[titleEditable, openTaskRecord, headerProject, onRenameTask, onRenameProject],
 	);
 
-	// Project icon-pick button (header left) — the one DOM-only SDK factory in
-	// the header chrome, mounted behind a ref boundary.
-	const projectIconHostRef = useDomHost(() => {
-		const proj = headerProject;
-		if (!proj || openTaskRecord) return null;
-		return createIconPickerButton({
-			value: proj.icon ?? null,
-			ariaLabel: t("tasks.header.iconPicker.open"),
-			size: 18,
-			icons: getBrainstorm()?.services.icons,
-			onChange: (icon) => onPickProjectIcon(proj.id, icon),
-		});
-	}, [headerProject?.id, headerProject?.icon, openTaskRecord, onPickProjectIcon]);
-
 	const showProjectIcon = headerProject !== null && openTaskRecord === null;
 
 	return (
@@ -2116,7 +2144,15 @@ export function TasksApp({ entityTitleSource }: TasksAppProps) {
 			<header className="app-header">
 				<div className="app-header__left" id="tasks-header-left">
 					<NavButtons history={navHist} onNavigate={applyNavLoc} />
-					{showProjectIcon ? <span ref={projectIconHostRef} /> : null}
+					{showProjectIcon && headerProject ? (
+						<IconPickerButton
+							value={headerProject.icon ?? null}
+							ariaLabel={t("tasks.header.iconPicker.open")}
+							size={18}
+							icons={getBrainstorm()?.services.icons}
+							onChange={(icon) => onPickProjectIcon(headerProject.id, icon)}
+						/>
+					) : null}
 					<span className="tasks-header__title-menu">
 						<span
 							className={
@@ -2251,8 +2287,8 @@ export function TasksApp({ entityTitleSource }: TasksAppProps) {
 						// looks stuck even though state navigated. Keys force unmount+remount.
 						<div key="detail" className="tasks-content" ref={detailSlotRef} />
 					) : (
-						<div key="list" className="tasks-content" id="tasks-content-slot" ref={contentSlotRef}>
-							<div ref={contentHostRef} style={{ display: "contents" }} />
+						<div key="list" className="tasks-content" id="tasks-content-slot">
+							{content}
 						</div>
 					)}
 				</div>

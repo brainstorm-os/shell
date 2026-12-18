@@ -6,10 +6,11 @@
  * returns the undo for the sizes.
  */
 
+const SCROLLERS = ".fg-scroller, .fg-board-scroller, .fg-board-body, .fg-timeline-scroll";
 const SIZE_PROPS = ["offsetWidth", "clientWidth", "offsetHeight", "clientHeight"] as const;
 
 export type GridLayoutStub = {
-	/** Width and height of the grid's `.fg-scroller` viewport. */
+	/** Width and height of the grid's scroll containers (table, board, timeline). */
 	viewport?: { width: number; height: number };
 	/** Width and height of every other element (rows, cards, lanes). */
 	item?: { width: number; height: number };
@@ -28,7 +29,7 @@ export function stubGridLayout({
 		Object.defineProperty(HTMLElement.prototype, name, {
 			configurable: true,
 			get(this: HTMLElement) {
-				return this.matches(".fg-scroller") ? viewport[axis] : item[axis];
+				return this.matches(SCROLLERS) ? viewport[axis] : item[axis];
 			},
 		});
 	}

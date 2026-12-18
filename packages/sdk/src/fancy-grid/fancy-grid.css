@@ -3,9 +3,10 @@
  * `@react-fancy-grid/core` onto Brainstorm's theme tokens, so a data view
  * recolours with the active theme the same way the menus do (`menus.css`).
  *
- * Import the package stylesheet first, then this bridge:
+ * The package stylesheet is imported first, here, so an app needs only this
+ * one import (it cannot resolve the package's CSS path itself; the package is
+ * an SDK dependency):
  *
- *   import "@react-fancy-grid/core/runtime.css";
  *   import "@brainstorm-os/sdk/fancy-grid.css";
  *
  * The package switches its palette on `[data-theme="dark"]`, which ties
@@ -17,6 +18,8 @@
  * `fancy-grid-css.test.ts` fails when the package declares a colour, font,
  * radius, shadow or motion token this file leaves unmapped.
  */
+
+@import "@react-fancy-grid/core/runtime.css";
 
 :root,
 :root[data-theme] {

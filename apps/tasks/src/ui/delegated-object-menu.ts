@@ -30,7 +30,7 @@ const MENU_LABELS = {
 
 /** The localised label bundle the shared renderer needs — built per open
  *  (`t()` is a pure manifest lookup). */
-function menuLabels(): Partial<ObjectMenuChromeLabels> {
+export function objectMenuLabels(): Partial<ObjectMenuChromeLabels> {
 	return {
 		open: t(MENU_LABELS.open),
 		pin: t(MENU_LABELS.pin),
@@ -49,5 +49,5 @@ export function bindDelegatedObjectMenu(
 	getRuntime: () => ObjectMenuRuntime,
 	resolve: TaskMenuResolver,
 ): void {
-	bindShared(container, getRuntime, resolve, menuLabels);
+	bindShared(container, getRuntime, resolve, objectMenuLabels);
 }
