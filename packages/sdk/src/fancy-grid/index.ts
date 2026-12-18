@@ -13,3 +13,4 @@ export {
 } from "./bridge";
 export { BRAINSTORM_GRID_ICONS, GRID_ICON_NAMES, GRID_ICONS_ON_PACKAGE_DEFAULT } from "./icons";
 export { FANCY_GRID_LOCALE_PACKS, resolveFancyGridLocale, useFancyGridLocale } from "./locale";
+export { SidebarGrid, type SidebarGridProps, type SidebarGridSection } from "./sidebar-grid";

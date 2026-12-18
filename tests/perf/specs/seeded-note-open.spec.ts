@@ -93,7 +93,7 @@ test("seeded notes render content immediately on open", async () => {
 			// produced — at least iteration / docs / hub notes). Clicking it
 			// mounts the editor; if the seeded .ydoc is correct, content
 			// renders without any migration step.
-			const firstRow = notes.locator("button.notes__sidebar-item").first();
+			const firstRow = notes.locator(".notes__sidebar-item").first();
 			await firstRow.waitFor({ state: "visible", timeout: 30_000 });
 			await firstRow.click();
 

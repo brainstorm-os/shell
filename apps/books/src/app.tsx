@@ -278,6 +278,21 @@ function asObjectMenuRuntime(runtime: BooksRuntime): ObjectMenuRuntime {
 	};
 }
 
+/** What every Books object menu says about a book; the caller adds the
+ *  lock and the actions for the book it acts on. */
+function bookMenuOptions(book: Book, runtime: BooksRuntime | undefined): OpenObjectMenuOptions {
+	return {
+		target: { entityId: book.id, entityType: BOOK_ENTITY_TYPE, label: book.name },
+		runtime: runtime ? asObjectMenuRuntime(runtime) : null,
+		labels: {
+			remove: t("menu.remove"),
+			lock: t("menu.lock"),
+			unlock: t("menu.unlock"),
+			lockedHint: t("menu.lockedHint"),
+		},
+	};
+}
+
 /** Right-panel open state — window-scoped (`@brainstorm-os/sdk/panel-state`).
  *  Open by default — selecting a book should surface its cover / properties
  *  / contents inspector; only an explicit user-close (`"false"`) keeps it
@@ -768,6 +783,38 @@ export function BooksApp(): ReactElement {
 		openBook(null);
 	}, [entitiesSvc, selectedId, openBook]);
 
+	// A library row's menu acts on THAT book, not the open one, through the
+	// same gates: its own lock decides, read off its own vault row.
+	const bookLocked = useCallback(
+		(id: string) => isEntityLocked(bookRows.find((entity) => entity.id === id)),
+		[bookRows],
+	);
+	const removeOtherBook = useCallback(
+		(id: string) =>
+			removeBookEntity({
+				bookId: id,
+				sample: id === SAMPLE_BOOK_ID,
+				locked: bookLocked(id),
+				remove: entitiesSvc?.delete?.bind(entitiesSvc),
+			}),
+		[entitiesSvc, bookLocked],
+	);
+	const toggleOtherLock = useCallback(
+		(id: string) => {
+			const wasLocked = bookLocked(id);
+			writeBookPatch(
+				{
+					bookId: id,
+					sample: id === SAMPLE_BOOK_ID,
+					locked: wasLocked,
+					update: entitiesSvc?.update?.bind(entitiesSvc),
+				},
+				lockTogglePatch(wasLocked),
+			);
+		},
+		[entitiesSvc, bookLocked],
+	);
+
 	// Import a book: pick one-or-more EPUB/PDF files, seal each into the
 	// encrypted asset store (`files.import` — bytes never cross IPC on the
 	// picker path), then write a `File/v1` + a `Book/v1` pointing at it.
@@ -865,18 +912,7 @@ export function BooksApp(): ReactElement {
 	const menuContext = useCallback((): OpenObjectMenuOptions | null => {
 		if (!selectedBook || isSample) return null;
 		return {
-			target: {
-				entityId: selectedBook.id,
-				entityType: BOOK_ENTITY_TYPE,
-				label: selectedBook.name,
-			},
-			runtime: rt.current ? asObjectMenuRuntime(rt.current) : null,
-			labels: {
-				remove: t("menu.remove"),
-				lock: t("menu.lock"),
-				unlock: t("menu.unlock"),
-				lockedHint: t("menu.lockedHint"),
-			},
+			...bookMenuOptions(selectedBook, rt.current),
 			locked,
 			onToggleLock: toggleLock,
 			// The header ⋯ acts on the book already open in this window, so
@@ -885,6 +921,22 @@ export function BooksApp(): ReactElement {
 			onRemove: removeBook,
 		};
 	}, [selectedBook, isSample, removeBook, locked, toggleLock]);
+
+	const libraryRowMenu = useCallback(
+		(book: Book): OpenObjectMenuOptions | null => {
+			if (book.id === SAMPLE_BOOK_ID) return null;
+			if (book.id === selectedId) return menuContext();
+			return {
+				...bookMenuOptions(book, rt.current),
+				locked: bookLocked(book.id),
+				onToggleLock: () => toggleOtherLock(book.id),
+				onRemove: () => {
+					removeOtherBook(book.id);
+				},
+			};
+		},
+		[selectedId, menuContext, bookLocked, toggleOtherLock, removeOtherBook],
+	);
 
 	// Library view-level actions the ⋯ always offers, independent of a selected
 	// book — so the trailing overflow is never inert in the default library
@@ -1018,6 +1070,7 @@ export function BooksApp(): ReactElement {
 					open={libraryAutoHide.visible}
 					autoHide={libraryAutoHide.panelProps}
 					onSelect={openBook}
+					menuFor={libraryRowMenu}
 					importError={importError}
 					onDismissError={() => setImportError(null)}
 				/>

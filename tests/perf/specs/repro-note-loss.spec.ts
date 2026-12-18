@@ -154,10 +154,8 @@ test("repro — type a note, close, reopen, expect content (NOT empty)", async (
 			const notesB = await openNotesApp(dashboard, launched.app);
 			consoleLog.push(`[probe] reopened, total windows=${windowCount}, notesB url=${notesB.url()}`);
 
-			// Click the note row button — the section <li> also matches
-			// .notes__sidebar-row but isn't interactive, so target the
-			// inner button explicitly.
-			const noteBtn = notesB.locator("button.notes__sidebar-item").first();
+			// Click the first note row (a section heading is not a row).
+			const noteBtn = notesB.locator(".notes__sidebar-item").first();
 			await noteBtn.waitFor({ state: "visible", timeout: 30_000 });
 			await noteBtn.click();
 

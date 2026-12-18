@@ -122,7 +122,7 @@ test("books library lists a created book, opens its inspector, and uses the Note
 		// was an empty panel because `vaultEntities.list()` was cap-denied.
 		const row = books.locator(".books__row", { hasText: "The Lord of the Rings" });
 		await expect(row).toBeVisible({ timeout: 20_000 });
-		await expect(books.locator(".books__library-section")).toHaveCount(1, { timeout: 10_000 });
+		await expect(books.locator(".books__library .fg-group")).toHaveCount(1, { timeout: 10_000 });
 		await books.screenshot({ path: join(SCREENSHOT_DIR, "02-listed.png"), fullPage: false });
 
 		// Selecting the real book opens the right-panel inspector (worked only

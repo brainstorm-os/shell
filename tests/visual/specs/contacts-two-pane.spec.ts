@@ -112,7 +112,9 @@ test("contacts shows a persistent list sidebar and creates via the compose popov
 			timeout: 15_000,
 		});
 		await expect(
-			contacts.locator(".contacts-row--active .contacts-row__name", { hasText: "Pane Smoke" }),
+			contacts.locator('.fg-list-row[aria-current="true"] .contacts-row__name', {
+				hasText: "Pane Smoke",
+			}),
 		).toBeVisible({ timeout: 15_000 });
 		// Properties panel is open by default; the ⋯ object menu sits in the header.
 		await expect(contacts.locator(".bs-props--open")).toBeVisible({ timeout: 10_000 });
