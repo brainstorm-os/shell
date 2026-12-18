@@ -1,19 +1,22 @@
 /**
  * Person sidebar — the persistent left panel of the two-pane layout (the
- * Tasks / Notes / Journal convention): search, an "Upcoming birthdays" strip,
- * and the alphabetically grouped contact list. Selecting a row drives the
- * detail pane on the right; every row also carries the shared object menu
- * (right-click + hover ⋯) so Open / Delete are reachable from the list.
+ * Tasks / Notes / Journal convention): search, an "Upcoming birthdays"
+ * section, and the grouped contact list, all one `<SidebarGrid>`. Selecting a
+ * row drives the detail pane on the right; every row also carries the shared
+ * object menu (right-click + hover ⋯) so Open / Delete are reachable from the
+ * list.
  */
 
 import { EmptyState } from "@brainstorm-os/sdk/empty-state";
+import { SidebarGrid, type SidebarGridSection } from "@brainstorm-os/sdk/fancy-grid";
+import "@brainstorm-os/sdk/fancy-grid/sidebar-grid.css";
 import { Icon, IconName } from "@brainstorm-os/sdk/icon";
-import { type ObjectMenuContext, ObjectMenuTrigger } from "@brainstorm-os/sdk/object-menu";
+import type { ObjectMenuContext } from "@brainstorm-os/sdk/object-menu";
 import type { AutoHidePanelProps } from "@brainstorm-os/sdk/panel-toggle";
 import { Searchbar } from "@brainstorm-os/sdk/searchbar";
 import { openSelectMenu } from "@brainstorm-os/sdk/select-menu";
 import "@brainstorm-os/sdk/select-menu.css";
-import { useMemo, useRef } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { type ContactsI18nKey, plural, t } from "../i18n";
 import { type NextBirthday, isBirthdaySoon, nextBirthday } from "../logic/birthday";
 import {
@@ -80,32 +83,24 @@ function birthdayBadge(next: NextBirthday): string {
 	return t("birthday.inDays", { days: next.daysUntil });
 }
 
-type PersonRowProps = {
+/** One row of the list: a person, once under their group and once more in
+ *  "Upcoming birthdays" when one is near. */
+type PersonEntry = {
+	key: string;
 	person: Person;
-	secondary: string;
-	active: boolean;
-	onSelect: (id: string) => void;
+	birthday: NextBirthday | null;
+	section: SidebarGridSection | null;
 };
 
-function PersonRow({ person, secondary, active, onSelect }: PersonRowProps) {
-	return (
-		<button
-			type="button"
-			className={active ? "contacts-row contacts-row--active" : "contacts-row"}
-			data-entity-id={person.id}
-			aria-current={active ? "true" : undefined}
-			onClick={() => onSelect(person.id)}
-		>
-			<span className="contacts-row__avatar" aria-hidden="true">
-				{personInitials(person.name) || <Icon name={IconName.Entity} size={16} />}
-			</span>
-			<span className="contacts-row__text">
-				<span className="contacts-row__name">{person.name || t("row.noName")}</span>
-				{secondary && <span className="contacts-row__secondary">{secondary}</span>}
-			</span>
-		</button>
-	);
-}
+const BIRTHDAY_KEY_PREFIX = "b:";
+const UPCOMING_SECTION = "upcoming";
+const ALL_SECTION = "all";
+const ROW_HEIGHT = 46;
+
+const entryKey = (entry: PersonEntry): string => entry.key;
+const entryTitle = (entry: PersonEntry): string => entry.person.name;
+const entrySection = (entry: PersonEntry): SidebarGridSection =>
+	entry.section ?? { id: ALL_SECTION, label: "" };
 
 type AxisPickerProps<T extends string> = {
 	axes: readonly T[];
@@ -212,6 +207,71 @@ export function PersonSidebar({
 			.sort((a, b) => a.next.daysUntil - b.next.daysUntil);
 	}, [persons, now, query]);
 
+	const entries = useMemo<PersonEntry[]>(() => {
+		const withHeadings = upcoming.length > 0 || groups.some((group) => group.label);
+		const out: PersonEntry[] = upcoming.map(({ person, next }) => ({
+			key: `${BIRTHDAY_KEY_PREFIX}${person.id}`,
+			person,
+			birthday: next,
+			section: { id: UPCOMING_SECTION, label: t("list.upcomingBirthdays") },
+		}));
+		for (const group of groups) {
+			const section = withHeadings
+				? { id: `g:${group.key}`, label: group.label || t("list.people") }
+				: null;
+			for (const person of group.persons) {
+				out.push({ key: person.id, person, birthday: null, section });
+			}
+		}
+		return out;
+	}, [upcoming, groups]);
+	const sectioned = entries[0]?.section != null;
+	const personOf = useMemo(() => new Map(entries.map((e) => [e.key, e.person.id])), [entries]);
+
+	// The open contact can sit on two rows (its group and its birthday); the
+	// one the user picked keeps the highlight.
+	const [pickedKey, setPickedKey] = useState<string | null>(null);
+	const currentKey =
+		pickedKey && activeId && personOf.get(pickedKey) === activeId ? pickedKey : activeId;
+	const openEntry = useCallback(
+		(key: string) => {
+			setPickedKey(key);
+			const personId = personOf.get(key);
+			if (personId) onSelect(personId);
+		},
+		[personOf, onSelect],
+	);
+	const entryMenu = useCallback(
+		(entry: PersonEntry) => menuContextFor(entry.person),
+		[menuContextFor],
+	);
+	const renderEntry = useCallback(
+		(entry: PersonEntry) => {
+			const { person, birthday } = entry;
+			const secondary = birthday
+				? birthdayBadge(birthday)
+				: rowSecondary(person, companyNameOf(person.companyId));
+			return (
+				<div className="contacts-row" data-entity-id={person.id}>
+					<span
+						className={
+							birthday ? "contacts-row__avatar contacts-row__avatar--soft" : "contacts-row__avatar"
+						}
+						aria-hidden="true"
+					>
+						{personInitials(person.name) || <Icon name={IconName.Entity} size={16} />}
+					</span>
+					<span className="contacts-row__text">
+						<span className="contacts-row__name">{person.name || t("row.noName")}</span>
+						{secondary && <span className="contacts-row__secondary">{secondary}</span>}
+					</span>
+					{birthday && <Icon name={IconName.KindDate} size={14} />}
+				</div>
+			);
+		},
+		[companyNameOf],
+	);
+
 	return (
 		<aside
 			{...autoHide}
@@ -273,78 +333,42 @@ export function PersonSidebar({
 
 			{demo && <p className="contacts-list__banner">{t("demo.banner")}</p>}
 
-			<div className="contacts-list__scroll">
-				{persons.length === 0 ? (
-					<EmptyState
-						icon={IconName.AddressBook}
-						title={t("list.empty.title")}
-						hint={t("list.empty.blurb")}
-						action={
-							<button
-								type="button"
-								className="bs-btn"
-								data-bs-primary=""
-								onClick={onCreate}
-								data-testid="contacts-empty-new"
-							>
-								{t("list.new")}
-							</button>
-						}
-					/>
-				) : filtered.length === 0 ? (
-					<p className="contacts-list__no-results">{t("list.noResults", { query })}</p>
-				) : (
-					<>
-						{upcoming.length > 0 && (
-							<section className="contacts-list__upcoming" aria-label={t("list.upcomingBirthdays")}>
-								<h2 className="contacts-list__group-letter">{t("list.upcomingBirthdays")}</h2>
-								{upcoming.map(({ person, next }) => (
-									<ObjectMenuTrigger
-										key={`b:${person.id}`}
-										variant="row"
-										className="contacts-row-host"
-										moreActionsLabel={t("detail.menu.more")}
-										context={() => menuContextFor(person)}
-									>
-										<button type="button" className="contacts-row" onClick={() => onSelect(person.id)}>
-											<span className="contacts-row__avatar contacts-row__avatar--soft" aria-hidden="true">
-												{personInitials(person.name) || <Icon name={IconName.Entity} size={16} />}
-											</span>
-											<span className="contacts-row__text">
-												<span className="contacts-row__name">{person.name || t("row.noName")}</span>
-												<span className="contacts-row__secondary">{birthdayBadge(next)}</span>
-											</span>
-											<Icon name={IconName.KindDate} size={14} />
-										</button>
-									</ObjectMenuTrigger>
-								))}
-							</section>
-						)}
-
-						{groups.map((group) => (
-							<section key={group.key} className="contacts-list__group">
-								{group.label && <h2 className="contacts-list__group-letter">{group.label}</h2>}
-								{group.persons.map((person) => (
-									<ObjectMenuTrigger
-										key={person.id}
-										variant="row"
-										className="contacts-row-host"
-										moreActionsLabel={t("detail.menu.more")}
-										context={() => menuContextFor(person)}
-									>
-										<PersonRow
-											person={person}
-											secondary={rowSecondary(person, companyNameOf(person.companyId))}
-											active={person.id === activeId}
-											onSelect={onSelect}
-										/>
-									</ObjectMenuTrigger>
-								))}
-							</section>
-						))}
-					</>
-				)}
-			</div>
+			<SidebarGrid
+				id="contacts-sidebar"
+				label={t("sidebar.region")}
+				records={entries}
+				getId={entryKey}
+				getTitle={entryTitle}
+				render={renderEntry}
+				rowHeight={ROW_HEIGHT}
+				sectionOf={sectioned ? entrySection : undefined}
+				currentId={currentKey}
+				onOpen={openEntry}
+				recordMenu={entryMenu}
+				moreActionsLabel={t("detail.menu.more")}
+				emptyState={
+					persons.length === 0 ? (
+						<EmptyState
+							icon={IconName.AddressBook}
+							title={t("list.empty.title")}
+							hint={t("list.empty.blurb")}
+							action={
+								<button
+									type="button"
+									className="bs-btn"
+									data-bs-primary=""
+									onClick={onCreate}
+									data-testid="contacts-empty-new"
+								>
+									{t("list.new")}
+								</button>
+							}
+						/>
+					) : (
+						<p className="contacts-list__no-results">{t("list.noResults", { query })}</p>
+					)
+				}
+			/>
 		</aside>
 	);
 }

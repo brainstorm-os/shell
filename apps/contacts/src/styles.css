@@ -240,60 +240,6 @@ body.is-resizing .contacts__resize {
 	border-bottom: var(--border-width) solid var(--color-border-subtle);
 }
 
-/* The list scroller carries the sidebar's inline inset so rows + group
- * headers don't sit flush against the panel edges. */
-.contacts-list__scroll {
-	flex: 1;
-	/* A flex item defaults to `min-height: auto`, which refuses to shrink below
-	 * its content. Without this the scroller grows to the full height of the
-	 * list instead of the sidebar's available space, `overflow-y` never engages,
-	 * and the rows spill past the panel — the first one clipped behind the
-	 * group/sort controls. The parent already sets `min-height: 0`; a flex
-	 * SCROLLER has to set it on itself too. */
-	min-height: 0;
-	overflow-y: auto;
-	padding: var(--space-2) var(--space-2) var(--space-8);
-}
-
-.contacts-list__group-letter {
-	position: sticky;
-	top: 0;
-	margin: 0;
-	padding: var(--space-2) var(--space-2) var(--space-1);
-	font-size: var(--text-size-xs);
-	font-weight: var(--text-weight-semibold);
-	text-transform: uppercase;
-	letter-spacing: 0.04em;
-	color: var(--text-faint);
-	background: var(--bg);
-}
-
-.contacts-list__upcoming {
-	border-bottom: var(--border-width) solid var(--color-border-subtle);
-	margin-bottom: var(--space-2);
-	padding-bottom: var(--space-2);
-}
-
-/* Row chrome matches the Notes/Journal sidebar: rounded, inset highlight.
-   The FACE lives on the object-menu host, not the button: the ⋯ is the
-   host's trailing layout child, so a highlight painted on the button stops
-   short of it and leaves the ⋯ floating on the bare sidebar. */
-.contacts-row-host {
-	width: 100%;
-	border: var(--border-width) solid transparent;
-	border-radius: var(--radius-md);
-	background-clip: padding-box;
-}
-
-.contacts-row-host:hover {
-	background: var(--hover);
-}
-
-.contacts-row-host:has(.contacts-row--active) {
-	background: var(--accent-soft);
-	border-color: color-mix(in srgb, var(--accent) 28%, transparent);
-}
-
 .contacts-row {
 	display: flex;
 	align-items: center;
@@ -301,16 +247,6 @@ body.is-resizing .contacts__resize {
 	flex: 1 1 auto;
 	min-width: 0;
 	padding: var(--space-1) var(--space-2);
-	border: 0;
-	border-radius: var(--radius-md);
-	background: transparent;
-	color: inherit;
-	text-align: start;
-	cursor: pointer;
-}
-
-.contacts-row--active {
-	color: var(--text);
 }
 
 .contacts-row__avatar {
