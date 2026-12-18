@@ -16,7 +16,11 @@
 import { DragPayloadKind } from "@brainstorm-os/sdk-types";
 import { CompositeHost, CompositeKey, Orientation, pickKeymap } from "@brainstorm-os/sdk/a11y";
 import { EmptyState } from "@brainstorm-os/sdk/empty-state";
-import { useFancyGridLocale, withBrainstormGrid } from "@brainstorm-os/sdk/fancy-grid";
+import {
+	useFancyGridLocale,
+	useRecordStore,
+	withBrainstormGrid,
+} from "@brainstorm-os/sdk/fancy-grid";
 import { Icon, IconName } from "@brainstorm-os/sdk/icon";
 import {
 	DropSemantic,
@@ -293,9 +297,10 @@ export function ContentList(props: ContentListProps) {
 		[tr, sections],
 	);
 
+	const records = useRecordStore(rows);
 	const source = useMemo(
-		() => ({ kind: SourceKind.Memory as const, records: rows, getId: entityId, readonly: true }),
-		[rows],
+		() => ({ kind: SourceKind.Store as const, getId: entityId, ...records }),
+		[records],
 	);
 
 	const rowProps = {
