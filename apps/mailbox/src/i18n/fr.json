@@ -72,7 +72,6 @@
   "list.empty.title": "Aucun message",
   "list.empty.blurb": "Le courrier de ce dossier apparaîtra ici une fois synchronisé.",
   "list.empty.errorBlurb": "La dernière synchronisation a échoué — corrigez la connexion du compte, puis synchronisez à nouveau.",
-  "list.older.reveal": "Afficher les messages plus anciens",
   "list.older.load": "Charger le courrier plus ancien",
   "list.older.loading": "Chargement du courrier plus ancien…",
   "list.older.done": "Tout le courrier est chargé",

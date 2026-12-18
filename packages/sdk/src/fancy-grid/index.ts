@@ -11,5 +11,7 @@ export {
 	objectMenuOnContextMenu,
 	withBrainstormGrid,
 } from "./bridge";
+export { OPEN_RECORD_CHORD, openRecordOnEnter } from "./keyboard";
+export { type RecordStore, createRecordStore, useRecordStore } from "./store-source";
 export { BRAINSTORM_GRID_ICONS, GRID_ICON_NAMES, GRID_ICONS_ON_PACKAGE_DEFAULT } from "./icons";
 export { FANCY_GRID_LOCALE_PACKS, resolveFancyGridLocale, useFancyGridLocale } from "./locale";

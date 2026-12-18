@@ -29,7 +29,6 @@ body {
 /* Per-component focus rings — the global :focus-visible outline was removed
  * project-wide, so every interactive surface opts in (keyboard/SR visibility). */
 .mb-rail__item:focus-visible,
-.mb-row:focus-visible,
 .mb-list__thread-toggle:focus-visible {
 	outline: 2px solid var(--color-focus-ring);
 	outline-offset: -2px;
@@ -258,39 +257,39 @@ body {
 .mb-list__items {
 	flex: 1;
 	min-height: 0;
-	overflow-y: auto;
-	margin: 0;
-	padding: 0;
-	list-style: none;
+	display: flex;
+	flex-direction: column;
 }
 
-/* The empty-list row fills the pane so the shared <EmptyState> centres,
+/* The empty-list state fills the pane so the shared <EmptyState> centres,
  * matching the reading pane's empty beside it (POLISH-LAY-2). */
+.mb-list__items .fg-empty,
 .mb-list__empty-row {
 	display: flex;
 	height: 100%;
 }
 
+.mb-list__empty-row {
+	flex: 1;
+}
+
+.mb-list__items .fg-list-row.fg-card {
+	align-items: stretch;
+	padding: 0 var(--space-2);
+	gap: var(--space-1);
+}
+
+/* A conversation's messages, open beneath it. */
+.mb-list__items .fg-list-row.mb-grid-row--nested {
+	--fg-row-bg: var(--color-accent-subtle);
+}
 
 .mb-row {
 	display: flex;
 	gap: var(--space-1);
-	width: 100%;
-	padding: var(--space-2);
-	border: none;
-	border-bottom: var(--border-width) solid var(--color-border-subtle, var(--border));
-	background: transparent;
+	padding: var(--space-2) 0;
 	color: var(--text);
 	text-align: left;
-	cursor: pointer;
-}
-
-.mb-row:hover {
-	background: var(--hover);
-}
-
-.mb-row.is-active {
-	background: var(--color-accent-subtle, var(--hover));
 }
 
 .mb-row__rail {
@@ -410,48 +409,9 @@ body {
 	color: var(--accent, var(--text));
 }
 
-.mb-thread {
-	border-bottom: var(--border-width) solid var(--color-border-subtle, var(--border));
-}
-
-.mb-thread .mb-row {
-	border-bottom: none;
-}
-
-.mb-row--thread {
-	align-items: center;
-}
-
 /* The thread message-count pill is the shared `.bs-count-badge`
- * (`@brainstorm-os/sdk/count-badge`, accent tone) — no per-app pill CSS. */
-
-.mb-thread__chevron {
-	flex: 0 0 auto;
-	width: 14px;
-	height: 14px;
-	color: var(--text-dim, var(--text));
-	transition: transform 120ms ease;
-}
-
-.mb-thread.is-expanded .mb-thread__chevron {
-	transform: rotate(90deg);
-}
-
-.mb-thread__messages {
-	margin: 0;
-	padding: 0;
-	list-style: none;
-	background: var(--color-accent-subtle, var(--hover));
-}
-
-.mb-row--nested {
-	padding-left: var(--space-6);
-	border-bottom: var(--border-width) solid var(--color-border-subtle, var(--border));
-}
-
-.mb-thread__messages li:last-child .mb-row--nested {
-	border-bottom: none;
-}
+ * (`@brainstorm-os/sdk/count-badge`, accent tone) — no per-app pill CSS.
+ * The disclosure and the child-row indent are the grid's (`.fg-tree`). */
 
 /* ── Reading pane ────────────────────────────────────────────────────── */
 
