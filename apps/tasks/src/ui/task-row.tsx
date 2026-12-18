@@ -13,6 +13,7 @@
 import { EntityIcon } from "@brainstorm-os/editor";
 import { summarizeRecurrence } from "@brainstorm-os/sdk-types";
 import { type ObjectMenuContext, ObjectMenuMoreButton } from "@brainstorm-os/sdk/object-menu";
+import { HEX } from "@brainstorm-os/sdk/property-ui/pure";
 import { SelectionModifier, modifierFromEvent } from "@brainstorm-os/sdk/selection";
 import type { MouseEvent } from "react";
 import { recurrenceLabels } from "../i18n/recurrence-labels";
@@ -225,7 +226,9 @@ function TaskChips(props: TaskRowProps & { overdue: boolean }) {
 					data-kind="project"
 					title={project.name}
 					style={
-						project.colorHint ? ({ "--chip-color": project.colorHint } as React.CSSProperties) : undefined
+						project.colorHint && HEX.test(project.colorHint)
+							? ({ "--chip-color": project.colorHint } as React.CSSProperties)
+							: undefined
 					}
 				>
 					<span className="task-row__chip-text">{project.name}</span>

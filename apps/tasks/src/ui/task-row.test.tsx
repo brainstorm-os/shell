@@ -210,6 +210,19 @@ describe("glance-only chips", () => {
 		expect(chip?.textContent).toBe("Garden");
 	});
 
+	it("paints the project colour only when it is a hex colour", () => {
+		const chipColour = (colorHint: string) => {
+			const { row } = mount(task({ projectId: "proj-a" }), {
+				projectsById: new Map([["proj-a", project("proj-a", { colorHint })]]),
+			});
+			return row
+				.querySelector<HTMLElement>('.task-row__chip[data-kind="project"]')
+				?.style.getPropertyValue("--chip-color");
+		};
+		expect(chipColour("#d49241")).toBe("#d49241");
+		expect(chipColour("url(https://example.test/x.png)")).toBe("");
+	});
+
 	it("hides the project chip when showProjectChip is false", () => {
 		const proj = project("proj-a", { name: "Garden" });
 		const { row } = mount(task({ projectId: "proj-a" }), {
