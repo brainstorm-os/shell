@@ -595,14 +595,8 @@ export function DatabaseGrid(props: DatabaseGridProps): ReactElement {
 					calendar: {
 						render: (row) => {
 							const value = colourSpec ? readPropertyPath(row, colourSpec.key) : undefined;
-							const options =
-								colourSpec && "options" in colourSpec
-									? typeof colourSpec.options === "function"
-										? undefined
-										: colourSpec.options
-									: undefined;
 							const colour =
-								typeof value === "string" ? options?.find((o) => o.id === value)?.color : undefined;
+								colourSpec && typeof value === "string" ? specs.accentOf(colourSpec.key, value) : undefined;
 							return <CalendarEntry row={row} colour={colour} />;
 						},
 					},

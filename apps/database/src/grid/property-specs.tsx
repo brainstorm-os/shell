@@ -16,8 +16,12 @@
  *     shell's own fields (id, type, timestamps) are read-only, and
  *     `writeValue` refuses them, so no grid gesture can stamp them;
  *   - a select option's colour reaches the grid only when it is a `#rrggbb`
- *     hex (`HEX`): the grid reads any other string as a token name and
- *     interpolates it into `var(--fg-tag-…)`.
+ *     hex (`HEX`), and then as the shared chip tint (`chipColours`), not the
+ *     accent itself: the grid paints the option as the tag's fill under the
+ *     theme's text colour, and a solid accent under light text fails contrast
+ *     on dark themes. Any non-hex string would be read as a token name and
+ *     interpolated into `var(--fg-tag-…)`. `accentOf` hands the raw accent to
+ *     the surfaces that draw it as a mark (the calendar dot).
  *
  * Formula and rollup columns, formula properties, and values no kind fits
  * render through `PropertyKind.Custom`, read-only.
@@ -44,7 +48,7 @@ import {
 	type ReferenceItem,
 	type SelectOption,
 } from "@brainstorm-os/sdk/fancy-grid";
-import { HEX, addItem, parseNumberInput } from "@brainstorm-os/sdk/property-ui/pure";
+import { HEX, addItem, chipColours, parseNumberInput } from "@brainstorm-os/sdk/property-ui/pure";
 import type { ReactElement } from "react";
 import { TITLE_COLUMN_ID } from "../logic/column-layout";
 import { columnValueSuggestions } from "../logic/column-suggestions";
@@ -108,6 +112,8 @@ export type PropertySpecs = {
 	 * not writable (computed, reserved, system, unknown).
 	 */
 	writeValue: (key: string, value: unknown) => [string, unknown] | null;
+	/** The `#rrggbb` accent of option `optionId` on dictionary property `key`. */
+	accentOf: (key: string, optionId: string) => string | undefined;
 };
 
 type Writer = (value: unknown) => unknown;
@@ -171,13 +177,19 @@ function aggregatesFor(kind: PropertyKind): AggregateKind[] {
 	return GRID_AGGREGATES_BY_KIND[familyOf(kind)];
 }
 
-/** A dictionary item as a select option; its colour only when it is a hex. */
+/** The item's colour when it is a hex; nothing else is safe to interpolate. */
+function hexOf(item: DictionaryItem | undefined): string | undefined {
+	const colour = item?.colour?.trim();
+	return colour && HEX.test(colour) ? colour : undefined;
+}
+
+/** A dictionary item as a select option, tinted like every other chip. */
 export function optionOf(item: DictionaryItem): SelectOption {
-	const colour = item.colour?.trim();
+	const colour = hexOf(item);
 	return {
 		id: item.id,
 		name: item.label,
-		...(colour && HEX.test(colour) ? { color: colour } : {}),
+		...(colour ? { color: chipColours(colour).background } : {}),
 	};
 }
 
@@ -262,6 +274,11 @@ export function buildPropertySpecs(input: PropertySpecInput): PropertySpecs {
 			if (!write) return null;
 			return [key === TITLE_COLUMN_ID ? TITLE_PROPERTY : key, write(value)];
 		},
+		accentOf: (key, optionId) => {
+			const dictionaryId = defOf(key, input)?.vocabulary?.dictionaryId;
+			const dict = dictionaryId ? input.dictionaries[dictionaryId] : undefined;
+			return hexOf(dict?.items.find((item) => item.id === optionId));
+		},
 	};
 }
 
@@ -308,6 +325,10 @@ function readOnlySpec(base: SpecBase): PropertySpec<EntityRow> {
 	};
 }
 
+function defOf(key: string, input: PropertySpecInput): PropertyDef | null {
+	return input.catalog.find((d) => d.key === key) ?? effectiveColumnDef(key, input.rows) ?? null;
+}
+
 function columnSpec(
 	column: ColumnSpec,
 	input: PropertySpecInput,
@@ -330,8 +351,7 @@ function columnSpec(
 		...(TITLE_ALIASES.has(key) ? { hidden: true } : {}),
 	};
 	if (!isWritableKey(key)) return readOnlySpec(base);
-	const def =
-		input.catalog.find((d) => d.key === key) ?? effectiveColumnDef(key, input.rows) ?? null;
+	const def = defOf(key, input);
 	if (!def) return readOnlySpec(base);
 	return typedSpec(def, base, input, writers);
 }

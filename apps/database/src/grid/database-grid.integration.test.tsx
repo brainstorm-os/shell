@@ -1,3 +1,4 @@
+import { ValueType } from "@brainstorm-os/sdk-types";
 import { stubGridLayout } from "@brainstorm-os/sdk/fancy-grid/testing";
 // @vitest-environment jsdom
 import { BrainstormMenuProvider } from "@brainstorm-os/sdk/menus";
@@ -179,6 +180,40 @@ describe("DatabaseGrid", () => {
 		const placed = [...document.querySelectorAll<HTMLElement>("[data-record]")];
 		expect(placed.map((el) => el.dataset.record)).toEqual(["a"]);
 		expect(placed[0]?.textContent).toContain("Alpha");
+	});
+
+	it("colours calendar entries with the option's own accent, not the tag tint", () => {
+		const today = new Date();
+		today.setHours(12, 0, 0, 0);
+		const rows = [row("a", "Alpha", { dueDate: today.getTime(), status: "s_hot" })];
+		const calendar = changeViewKind(gridView, ListViewKind.Calendar);
+		mount({
+			view: {
+				...calendar,
+				columns: [{ propertyId: "status", visible: true }],
+				layoutOptions: { ...calendar.layoutOptions, colorBy: "status" } as ListView["layoutOptions"],
+			},
+			rows,
+			allRows: rows,
+			catalog: [
+				{
+					key: "status",
+					name: "Status",
+					icon: null,
+					valueType: ValueType.Text,
+					vocabulary: { dictionaryId: "dict_status" },
+				},
+			],
+			dictionaries: {
+				dict_status: {
+					id: "dict_status",
+					name: "Status",
+					items: [{ id: "s_hot", label: "Hot", icon: null, sortIndex: 0, colour: "#ff5500" }],
+				},
+			},
+		});
+		const dot = document.querySelector<HTMLElement>(".db-grid__calendar-dot");
+		expect(dot?.style.background).toBe("rgb(255, 85, 0)");
 	});
 
 	it("draws a timeline bar for each dated record", () => {

@@ -14,6 +14,7 @@ import {
 	groupIdsOf,
 	moveToGroup,
 } from "@brainstorm-os/sdk/fancy-grid";
+import { chipColours } from "@brainstorm-os/sdk/property-ui/pure";
 import { describe, expect, it } from "vitest";
 import { TITLE_COLUMN_ID } from "../logic/column-layout";
 import type { EntityRow } from "../logic/in-memory-entities";
@@ -126,9 +127,11 @@ describe("buildPropertySpecs", () => {
 		expect(specOf(specs, "calc").name).toBe("Double");
 	});
 
-	it("passes an option colour only when it is a hex", () => {
+	it("paints a hex option as the shared chip tint, never as a solid fill", () => {
+		// A solid accent under the theme's text colour fails contrast on dark
+		// themes (white on amber is ~2:1); the chip tint holds on every theme.
 		expect(optionOf({ id: "a", label: "A", icon: null, sortIndex: 0, colour: "#00ff00" }).color).toBe(
-			"#00ff00",
+			chipColours("#00ff00").background,
 		);
 		const { specs } = buildPropertySpecs(input());
 		const status = specOf(specs, "status");
@@ -136,11 +139,20 @@ describe("buildPropertySpecs", () => {
 		const options =
 			typeof status.options === "function" ? status.options({} as never) : status.options;
 		expect(options.map((o) => [o.id, o.color])).toEqual([
-			["t_red", "#ff0000"],
+			["t_red", chipColours("#ff0000").background],
 			["t_bad", undefined],
 			["t_token", undefined],
 			["t_old", undefined],
 		]);
+	});
+
+	it("reads an option's accent only when it is a hex", () => {
+		const { accentOf } = buildPropertySpecs(input());
+		expect(accentOf("status", "t_red")).toBe("#ff0000");
+		expect(accentOf("status", "t_bad")).toBeUndefined();
+		expect(accentOf("status", "t_token")).toBeUndefined();
+		expect(accentOf("status", "missing")).toBeUndefined();
+		expect(accentOf("unknown", "t_red")).toBeUndefined();
 	});
 
 	it("writes each kind back in the stored shape", () => {
