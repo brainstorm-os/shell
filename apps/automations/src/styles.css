@@ -86,36 +86,9 @@ body {
 	overflow-y: auto;
 }
 
-.au-list {
-	list-style: none;
-	margin: 0;
-	padding: 0;
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-1, var(--space-1));
-}
 
-.au-row {
-	display: flex;
-	align-items: center;
-	gap: var(--space-3, var(--space-3));
-	padding: var(--space-2, var(--space-2)) var(--space-3, var(--space-3));
-	border-radius: var(--radius-sm);
-	border: var(--border-width) solid var(--color-border-subtle);
-	transition: background var(--motion-duration-fast, 120ms) ease;
-}
 
-.au-row:hover {
-	background: var(--hover);
-}
 
-.au-row__name {
-	flex: 1 1 auto;
-	color: var(--color-text-primary);
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
 
 .au-row__meta {
 	flex: 0 0 auto;
@@ -151,14 +124,6 @@ body {
 }
 
 
-.au-runs {
-	list-style: none;
-	margin: 0;
-	padding: 0;
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-1, var(--space-1));
-}
 
 .au-section {
 	display: flex;
@@ -359,6 +324,13 @@ body {
 	outline-offset: 1px;
 }
 
+/* A run's status cell: its pill, then the passive denial badge. */
+.au-run__state {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-2, var(--space-2));
+}
+
 /* The trailing row ⋯ overflow reveals on row hover / focus-within (the same
  * shared `.bs-object-menu__more` chrome every other app uses), and stays
  * visible while its menu is open (`aria-expanded`). */
@@ -368,8 +340,8 @@ body {
 	transition: opacity var(--motion-duration-fast, 120ms) ease;
 }
 
-.au-row:hover .au-row__more,
-.au-row:focus-within .au-row__more,
+.au-table .fg-row:hover .au-row__more,
+.au-table .fg-row:focus-within .au-row__more,
 .au-row__more:focus-visible,
 .au-row__more[aria-expanded="true"] {
 	opacity: 1;
@@ -410,22 +382,8 @@ body {
 
 /* ── runs view ───────────────────────────────────────────────── */
 
-.au-run {
-	border: var(--border-width) solid var(--color-border-subtle);
-	border-radius: var(--radius-sm);
-	overflow: hidden;
-}
 
-.au-run__head {
-	display: flex;
-	align-items: center;
-	gap: var(--space-3, var(--space-3));
-	padding: var(--space-2, var(--space-2)) var(--space-3, var(--space-3));
-}
 
-.au-run__head .au-row__meta {
-	margin-left: auto;
-}
 
 .au-run__detail {
 	padding: var(--space-2, var(--space-2)) var(--space-3, var(--space-3));

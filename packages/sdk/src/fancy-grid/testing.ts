@@ -2,7 +2,8 @@
  * Test support for apps that render a fancy-grid view under happy-dom/jsdom,
  * which lay nothing out: the grid's virtualiser would measure a zero-height
  * scroller and draw no rows. `stubGridLayout` gives the scroller a viewport
- * and every other element a size, and returns the undo.
+ * and every other element a size, stubs the scroll methods jsdom lacks, and
+ * returns the undo for the sizes.
  */
 
 const SIZE_PROPS = ["offsetWidth", "clientWidth", "offsetHeight", "clientHeight"] as const;
@@ -18,6 +19,8 @@ export function stubGridLayout({
 	viewport = { width: 320, height: 800 },
 	item = { width: 280, height: 36 },
 }: GridLayoutStub = {}): () => void {
+	Element.prototype.scrollTo ??= () => {};
+	window.scrollTo = () => {};
 	const original = new Map<string, PropertyDescriptor | undefined>();
 	for (const name of SIZE_PROPS) {
 		const axis = name.endsWith("Width") ? "width" : "height";

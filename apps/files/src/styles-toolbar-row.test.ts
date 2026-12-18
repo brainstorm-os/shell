@@ -161,7 +161,7 @@ describe("files bulk-action bar does not sit on the content", () => {
 	});
 
 	it("the list reserves the bar's footprint while the bar is shown", () => {
-		const body = onlyBody(css, ".content-list:has(~ .files-bulkbar)");
+		const body = onlyBody(css, ".content-list:has(~ .files-bulkbar) .fg-scroller");
 		expect(body).toMatch(/padding-bottom:/);
 	});
 });

@@ -12,7 +12,7 @@
     "@brainstorm-os/react-yjs": "workspace:*",
     "@brainstorm-os/sdk": "workspace:*",
     "@brainstorm-os/sdk-types": "workspace:*",
-    "@tanstack/react-virtual": "^3.13.24",
+    "@react-fancy-grid/core": "0.2.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },

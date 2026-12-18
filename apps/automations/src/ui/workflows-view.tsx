@@ -1,11 +1,15 @@
 import type { AutomationsHostStatus } from "@brainstorm-os/sdk-types";
+import type { TFunction } from "@brainstorm-os/sdk/i18n";
 import { Icon, IconName } from "@brainstorm-os/sdk/icon";
 import type { AnchoredMenuItem } from "@brainstorm-os/sdk/object-menu";
-import type { ReactElement } from "react";
-import { plural, t } from "../i18n";
+import { PropertyKind, type PropertySpec } from "@react-fancy-grid/core/grid";
+import { type ReactElement, useCallback, useMemo } from "react";
+import { type AUTOMATIONS_I18N, plural, t } from "../i18n";
 import type { AutomationsI18nKey } from "../i18n";
+import { useAutomationsT } from "../i18n-hooks";
 import { WORKFLOW_TEMPLATES, type WorkflowTemplate } from "../logic/templates";
 import type { LoadedWorkflow } from "../storage/automation-repository";
+import { AuTable, ROW_MENU_WIDTH, type RowActions } from "./au-table";
 import { RowMenu } from "./row-menu";
 import type { StatusBanner } from "./status";
 
@@ -71,50 +75,149 @@ function TemplateGallery({
 	);
 }
 
-function WorkflowRow({
-	workflow,
-	canTransferFiles,
-	onToggle,
-	onEdit,
-	onCopy,
-	onExport,
-	onRun,
-}: {
-	workflow: LoadedWorkflow;
-	canTransferFiles: boolean;
-	onToggle: () => void;
-	onEdit: () => void;
-	onCopy: () => void;
-	onExport: () => void;
-	onRun?: (() => void) | undefined;
-}): ReactElement {
+type WorkflowHandlers = Pick<
+	WorkflowsViewProps,
+	| "canTransferFiles"
+	| "onEditWorkflow"
+	| "onRunWorkflow"
+	| "onToggleWorkflow"
+	| "onCopyWorkflow"
+	| "onExportWorkflow"
+>;
+
+function workflowActions(workflow: LoadedWorkflow, handlers: WorkflowHandlers): RowActions {
 	const { def } = workflow;
+	const { onRunWorkflow } = handlers;
 	const items: AnchoredMenuItem[] = [
-		{ label: t("workflow.edit"), icon: IconName.Pencil, onSelect: onEdit },
+		{
+			label: t("workflow.edit"),
+			icon: IconName.Pencil,
+			onSelect: () => handlers.onEditWorkflow(workflow),
+		},
 	];
-	if (onRun) items.push({ label: t("workflow.runNow"), icon: IconName.Update, onSelect: onRun });
+	if (onRunWorkflow)
+		items.push({
+			label: t("workflow.runNow"),
+			icon: IconName.Update,
+			onSelect: () => onRunWorkflow(workflow),
+		});
 	items.push(
 		{
 			label: def.enabled ? t("workflow.disable") : t("workflow.enable"),
 			icon: IconName.Check,
-			onSelect: onToggle,
+			onSelect: () => handlers.onToggleWorkflow(workflow),
 		},
-		{ label: t("transfer.copy"), icon: IconName.Copy, onSelect: onCopy },
+		{
+			label: t("transfer.copy"),
+			icon: IconName.Copy,
+			onSelect: () => handlers.onCopyWorkflow(workflow),
+		},
 	);
-	if (canTransferFiles)
-		items.push({ label: t("transfer.export"), icon: IconName.Download, onSelect: onExport });
+	if (handlers.canTransferFiles)
+		items.push({
+			label: t("transfer.export"),
+			icon: IconName.Download,
+			onSelect: () => handlers.onExportWorkflow(workflow),
+		});
+	return { label: t("workflow.actions"), items };
+}
 
+function workflowProperties(
+	tr: TFunction<typeof AUTOMATIONS_I18N>,
+): PropertySpec<LoadedWorkflow>[] {
+	return [
+		{
+			key: "name",
+			kind: PropertyKind.Text,
+			name: tr("workflows.column.name"),
+			primary: true,
+			getValue: (workflow) => workflow.def.name,
+		},
+		{
+			key: "steps",
+			kind: PropertyKind.Custom,
+			name: tr("workflows.column.steps"),
+			getValue: (workflow) => workflow.def.steps.length,
+			cell: {
+				render: (count: number) => (
+					<span className="au-row__meta">
+						{plural(count, "workflow.stepCount.one", "workflow.stepCount.other")}
+					</span>
+				),
+				format: (count: number) => plural(count, "workflow.stepCount.one", "workflow.stepCount.other"),
+			},
+		},
+		{
+			key: "enabled",
+			kind: PropertyKind.Custom,
+			name: tr("workflows.column.status"),
+			getValue: (workflow) => workflow.def.enabled,
+			cell: {
+				render: (enabled: boolean) => (
+					<span className={`au-row__status au-row__status--${enabled ? "on" : "off"}`}>
+						{enabled ? t("workflow.enabled") : t("workflow.disabled")}
+					</span>
+				),
+				format: (enabled: boolean) => (enabled ? t("workflow.enabled") : t("workflow.disabled")),
+			},
+		},
+	];
+}
+
+const workflowId = (workflow: LoadedWorkflow): string => workflow.id;
+
+function WorkflowsTable({
+	workflows,
+	...handlers
+}: WorkflowHandlers & { workflows: LoadedWorkflow[] }): ReactElement {
+	const {
+		canTransferFiles,
+		onEditWorkflow,
+		onRunWorkflow,
+		onToggleWorkflow,
+		onCopyWorkflow,
+		onExportWorkflow,
+	} = handlers;
+	const tr = useAutomationsT();
+	const properties = useMemo(() => workflowProperties(tr), [tr]);
+	const actions = useCallback(
+		(workflow: LoadedWorkflow) =>
+			workflowActions(workflow, {
+				canTransferFiles,
+				onEditWorkflow,
+				onRunWorkflow,
+				onToggleWorkflow,
+				onCopyWorkflow,
+				onExportWorkflow,
+			}),
+		[
+			canTransferFiles,
+			onEditWorkflow,
+			onRunWorkflow,
+			onToggleWorkflow,
+			onCopyWorkflow,
+			onExportWorkflow,
+		],
+	);
+	const trailing = useCallback(
+		(workflow: LoadedWorkflow) => {
+			const { label, items } = actions(workflow);
+			return <RowMenu menuLabel={label} items={items} />;
+		},
+		[actions],
+	);
 	return (
-		<li className="au-row">
-			<span className="au-row__name">{def.name}</span>
-			<span className="au-row__meta">
-				{plural(def.steps.length, "workflow.stepCount.one", "workflow.stepCount.other")}
-			</span>
-			<span className={`au-row__status au-row__status--${def.enabled ? "on" : "off"}`}>
-				{def.enabled ? t("workflow.enabled") : t("workflow.disabled")}
-			</span>
-			<RowMenu menuLabel={t("workflow.actions")} items={items} />
-		</li>
+		<AuTable
+			id="automations-workflows"
+			label={t("tab.workflows")}
+			records={workflows}
+			getId={workflowId}
+			properties={properties}
+			trailing={trailing}
+			trailingLabel={t("workflow.actions")}
+			trailingWidth={ROW_MENU_WIDTH}
+			actions={actions}
+		/>
 	);
 }
 
@@ -183,20 +286,15 @@ export function WorkflowsView(props: WorkflowsViewProps): ReactElement {
 			) : null}
 
 			{workflows.length > 0 ? (
-				<ul className="au-list">
-					{workflows.map((workflow) => (
-						<WorkflowRow
-							key={workflow.id}
-							workflow={workflow}
-							canTransferFiles={canTransferFiles}
-							onToggle={() => props.onToggleWorkflow(workflow)}
-							onEdit={() => props.onEditWorkflow(workflow)}
-							onCopy={() => props.onCopyWorkflow(workflow)}
-							onExport={() => props.onExportWorkflow(workflow)}
-							onRun={props.onRunWorkflow ? () => props.onRunWorkflow?.(workflow) : undefined}
-						/>
-					))}
-				</ul>
+				<WorkflowsTable
+					workflows={workflows}
+					canTransferFiles={canTransferFiles}
+					onEditWorkflow={props.onEditWorkflow}
+					onRunWorkflow={props.onRunWorkflow}
+					onToggleWorkflow={props.onToggleWorkflow}
+					onCopyWorkflow={props.onCopyWorkflow}
+					onExportWorkflow={props.onExportWorkflow}
+				/>
 			) : null}
 		</div>
 	);

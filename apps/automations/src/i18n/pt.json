@@ -238,5 +238,15 @@
   "runs.trace.durationMs": "{ms} ms",
   "runs.trace.outcome.ok": "OK",
   "runs.trace.outcome.error": "Erro",
-  "runs.trace.outcome.denied": "Negado"
+  "runs.trace.outcome.denied": "Negado",
+  "workflows.column.name": "Workflow",
+  "workflows.column.steps": "Passos",
+  "workflows.column.status": "Estado",
+  "reminders.column.subject": "Lembrete",
+  "reminders.column.due": "Vencimento",
+  "reminders.column.status": "Estado",
+  "reminders.column.repeat": "Repetição",
+  "runs.column.workflow": "Workflow",
+  "runs.column.status": "Estado",
+  "runs.column.triggered": "Acionado"
 }

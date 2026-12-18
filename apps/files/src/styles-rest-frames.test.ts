@@ -49,7 +49,6 @@ const GUARDED_CLASSES = new Set([
 	"content-row",
 	"content-row__menu-host",
 	"content-list",
-	"content-list__group-heading",
 	"content-empty",
 	"content",
 	"window",
@@ -61,11 +60,10 @@ const GUARDED_CLASSES = new Set([
 	"sidebar__tree-row",
 	"smart-folders__row",
 	"smart-folders__open",
-	// inspector panel + storage rows
+	// inspector panel + the storage table
 	"inspector",
 	"inspector__body",
-	"storage-row",
-	"storage-row__inner",
+	"storage-table",
 	"storage-row__open",
 ]);
 

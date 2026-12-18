@@ -3,22 +3,28 @@ import {
 	WORKFLOW_RUN_TYPE_URL,
 	WORKFLOW_TYPE_URL,
 } from "@brainstorm-os/sdk-types";
+import { stubGridLayout } from "@brainstorm-os/sdk/fancy-grid/testing";
 import { openAnchoredMenu } from "@brainstorm-os/sdk/object-menu";
 // @vitest-environment jsdom
 import { act } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { AutomationsApp } from "./app";
 import { SEEN_FAILED_RUNS_KEY } from "./logic/failure-badge";
-import { flush, renderInto } from "./test/render";
+import { flush, gridCell, gridRows, renderInto } from "./test/render";
 
-vi.mock("@brainstorm-os/sdk/menus", () => ({
+vi.mock("@brainstorm-os/sdk/menus", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@brainstorm-os/sdk/menus")>()),
 	mountMenuHost: vi.fn(),
-	MenuAlign: { Start: "start", End: "end" },
 }));
 vi.mock("@brainstorm-os/sdk/object-menu", () => ({
 	openAnchoredMenu: vi.fn(),
 	closeAnchoredMenu: vi.fn(),
 }));
+
+beforeAll(() => stubGridLayout());
+afterAll(() => {
+	vi.restoreAllMocks();
+});
 
 afterEach(() => {
 	vi.mocked(openAnchoredMenu).mockClear();
@@ -250,9 +256,10 @@ describe("AutomationsApp", () => {
 		await flush();
 		await flush();
 		await flush();
-		const rows = container.querySelectorAll(".au-list .au-row");
+		const rows = gridRows(container);
 		expect(rows).toHaveLength(2);
-		expect(rows[0]?.querySelector(".au-row__name")?.textContent).toBe("Daily digest");
+		expect(gridCell(rows[0], "name")?.textContent).toBe("Daily digest");
+		expect(gridCell(rows[0], "steps")?.textContent).toBe("0 steps");
 		expect(rows[0]?.querySelector(".au-row__status")?.textContent).toBe("Enabled");
 		expect(rows[1]?.querySelector(".au-row__status")?.textContent).toBe("Disabled");
 		await unmount();
@@ -321,9 +328,9 @@ describe("AutomationsApp", () => {
 		await act(async () => {
 			container.querySelectorAll<HTMLButtonElement>(".au-tab")[1]?.click();
 		});
-		const rows = container.querySelectorAll(".au-list .au-row");
+		const rows = gridRows(container);
 		expect(rows).toHaveLength(1);
-		expect(rows[0]?.querySelector(".au-row__name")?.textContent).toBe("Stand-up");
+		expect(gridCell(rows[0], "subject")?.textContent).toBe("Stand-up");
 		// A past one-shot reminder reads as Overdue.
 		expect(rows[0]?.querySelector(".au-pill")?.textContent).toBe("Overdue");
 		await unmount();
@@ -352,13 +359,14 @@ describe("AutomationsApp", () => {
 		await act(async () => {
 			container.querySelectorAll<HTMLButtonElement>(".au-tab")[2]?.click();
 		});
-		const runs = container.querySelectorAll(".au-runs .au-run");
+		const runs = gridRows(container);
 		expect(runs).toHaveLength(1);
-		expect(runs[0]?.querySelector(".au-row__name")?.textContent).toBe("Daily digest");
+		expect(gridCell(runs[0], "workflowName")?.textContent).toBe("Daily digest");
 		// Inspect expands the step log.
 		await act(async () => {
 			runs[0]?.querySelector<HTMLButtonElement>(".bs-btn--ghost")?.click();
 		});
+		await flush();
 		expect(container.querySelector(".au-steps .au-step")).toBeTruthy();
 		await unmount();
 	});

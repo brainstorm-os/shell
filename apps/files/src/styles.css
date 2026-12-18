@@ -508,7 +508,7 @@ body[data-nav-open="false"] .sidebar:not([data-bs-autohide]) {
 /* The bar overlays the list's last visible row; while it is up the scroller
  * gains the bar's footprint (bottom offset + 46px pill + breathing room) so
  * the final row can scroll clear of it. */
-.content-list:has(~ .files-bulkbar) {
+.content-list:has(~ .files-bulkbar) .fg-scroller {
 	padding-bottom: calc(var(--space-4) * 2 + 46px);
 }
 
@@ -756,22 +756,73 @@ body[data-nav-open="false"] .sidebar:not([data-bs-autohide]) {
 
 /* ── Content list ─────────────────────────────────────────────────────── */
 
+/* The upload zone around the grid (`@react-fancy-grid/core`), which owns the
+ * scroller; the row and tile chrome is the Files row's own, so the grid's
+ * card chrome is cleared below. */
 .content-list {
 	flex: 1 1 auto;
-	list-style: none;
-	margin: 0;
-	padding: var(--space-1) 0;
-	overflow-y: auto;
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
+	overflow: hidden;
+}
+
+.content-list > .fg-grid {
+	flex: 1 1 auto;
+	min-height: 0;
+	border: 0;
+	border-radius: 0;
+	background: transparent;
 	outline: none;
 }
 
-/* The keyboard cursor lives on the container (`aria-activedescendant`); each
- * row wrapper is a focusable `role="option"` that takes DOM focus on click and
- * would otherwise show the browser default focus-visible ring. The active row
- * is already conveyed by its selection background, so drop the ring — keyboard
- * affordance intact, no double indicator. */
-.content-list [role="option"] {
-	outline: none;
+.content-list .fg-body {
+	margin-top: var(--space-1);
+}
+
+/* The keyboard cursor is the grid's (`aria-activedescendant`), and the
+ * cursor row is the anchor of the Files selection, which paints it — so the
+ * grid's own current / selected / active faces stay off. */
+.content-list .fg-card,
+.content-list .fg-card:hover,
+.content-list .fg-card[data-current],
+.content-list .fg-card[data-selected] {
+	gap: 0;
+	padding: 0;
+	border: 0;
+	border-radius: 0;
+	background: transparent;
+	box-shadow: none;
+	--fg-row-bg: transparent;
+}
+
+/* List pitch is `LIST_ROW_HEIGHT`; the row paints 1px shorter (below) and
+ * this keeps the gutter between adjacent selected / hovered rows. */
+.content-list .fg-body > .fg-list-row.fg-card {
+	padding-bottom: 1px;
+	border-bottom: 0;
+}
+
+/* Tiles are a fixed height per mode and size (`--files-tile-height`, set by
+ * content-list.tsx), so every card in a row lines up. */
+.content-list .fg-gallery-row > .fg-card {
+	height: var(--files-tile-height);
+}
+
+/* Group-by sections (9.8.11): the grid's group header, in the Files
+ * caption face, aligned with the rows' content start (rows reserve a leading
+ * grip gutter = margin + inline-start padding). */
+.content-list .fg-group-toggle {
+	padding-inline-start: calc(var(--space-5) + var(--space-1));
+	font-size: var(--text-size-xs);
+	font-weight: var(--text-weight-semibold);
+	color: var(--text-dim);
+	text-transform: uppercase;
+	letter-spacing: 0.04em;
+}
+
+.content-list .fg-group {
+	border-bottom: 0;
 }
 
 /* 9.8.15 — Finder/OS drag-in affordance: an inset accent ring on the whole
@@ -827,8 +878,8 @@ body[data-nav-open="false"] .sidebar:not([data-bs-autohide]) {
 	--files-row-actions: calc(var(--files-row-grip) + var(--space-1) + var(--files-row-more));
 }
 
-/* List modes use a fixed virtual pitch (`ROW_HEIGHT`/`ICON_LIST_ROW_HEIGHT`
- * in content-list.tsx). Paint the row 1px shorter than its slot so adjacent
+/* List modes use a fixed pitch (`LIST_ROW_HEIGHT` / the icon-list tile
+ * height in content-list.tsx). Paint the row 1px shorter than its slot so adjacent
  * selected/hovered backgrounds keep a 1px gutter instead of fusing into one
  * block. box-sizing keeps the padded layout inside the reduced height. */
 .content-row[data-view-mode="list"],
@@ -862,7 +913,9 @@ body[data-nav-open="false"] .sidebar:not([data-bs-autohide]) {
 	color: var(--text-dim);
 }
 
-.content-row[data-drop-target="true"] {
+/* The grid marks the record under an intra-app drag (`data-drop-target`);
+ * only a folder takes the drop. */
+.content-list [data-drop-target] .content-row[data-folder="true"] {
 	box-shadow: inset 0 0 0 2px var(--accent);
 }
 
@@ -1006,8 +1059,7 @@ body[data-nav-open="false"] .sidebar:not([data-bs-autohide]) {
 }
 
 /* Icon-list (9.8.10) — same one-lane list grid as List, with a larger
- * leading glyph + a taller row (`ICON_LIST_ROW_HEIGHT`/`ICON_LIST_ICON_SIZE`
- * in content-list.tsx). The glyph box + svg sizing override the compact
+ * leading glyph + a taller row (`ICON_LIST_METRICS` in content-list.tsx). The glyph box + svg sizing override the compact
  * List defaults; the name + columns inherit List's layout unchanged. */
 body[data-view-mode="icon-list"] .content-row__glyph {
 	width: 28px;
@@ -1023,16 +1075,10 @@ body[data-view-mode="icon-list"] .content-row__name {
 	font-weight: var(--text-weight-medium);
 }
 
-/* Grid mode — the parent .content-list stays a plain block scroll
- * container; @tanstack/react-virtual lays out tiles itself (absolute
- * positioning inside a measured wrapper, padding + gap computed in JS
- * via geometryFor). A `display: grid` on .content-list traps the
- * virtualizer's single inner wrapper into one grid cell, collapsing
- * every tile into lane 0 stacked vertically. */
-
-/* The ObjectMenuTrigger wrapper (`.content-row__menu-host`) is the parent
- * of `.content-row`; the virtualizer gives the OUTER tile div a fixed
- * pixel height, so the host must pass that height through or
+/* Grid mode — tiles in the grid's gallery layout. The ObjectMenuTrigger
+ * wrapper (`.content-row__menu-host`) is the parent of `.content-row`; the
+ * card around it has a fixed pixel height, so the host must pass that
+ * height through or
  * `.content-row { height: 100% }` resolves against an auto-height parent
  * and the tile collapses to its content — making icon-bearing tiles
  * taller than icon-less ones (uneven grid). */
@@ -1232,14 +1278,13 @@ body[data-view-mode="grid"] .content-row__size {
 	display: none;
 }
 
-/* Gallery mode — large media tiles ideal for image-heavy folders.
- * Same virtualization rule as grid: no display:grid on .content-list. */
+/* Gallery mode — large media tiles ideal for image-heavy folders. */
 
 body[data-view-mode="gallery"] .content-row {
 	display: flex;
 	flex-direction: column;
 	align-items: stretch;
-	/* Fill the virtualizer's fixed lane box (host passes it through above) —
+	/* Fill the card's fixed tile box (host passes it through above) —
 	 * without this the card shrink-wraps at the lane's top, the flex:1 media
 	 * band collapses to a thin strip, and the lane's remaining height reads
 	 * as a dead gap under every tile (the recurring "gallery layout broken"). */
@@ -1311,8 +1356,8 @@ body[data-view-mode="gallery"] .content-row__size {
 }
 
 /* Icon-list mode (9.8.10) — compact icon+name rows wrapping into columns
- * (Finder's high-density browse). Same lane virtualization as grid: the
- * lane box has a fixed pixel height, so the host passes it through. */
+ * (Finder's high-density browse). Same fixed tile box as grid, so the host
+ * passes its height through. */
 body[data-view-mode="icon-list"] .content-row__menu-host {
 	height: 100%;
 }
@@ -1825,22 +1870,6 @@ body:not([data-inspector="open"]) .inspector {
 	padding: var(--space-1) var(--space-2) var(--space-0_5);
 	font-size: var(--text-size-xs);
 	font-weight: var(--text-weight-medium);
-	color: var(--text-dim);
-	text-transform: uppercase;
-	letter-spacing: 0.04em;
-}
-
-/* Group-by section heading rows in the content list (9.8.11). Sticky-less
- * virtual rows — they translate with the list like every other row. */
-.content-list__group-heading {
-	display: flex;
-	align-items: flex-end;
-	padding: 0 var(--space-3, var(--space-3)) var(--space-2);
-	/* Align the label with the rows' content start (rows reserve a leading
-	 * grip gutter = margin + inline-start padding), not the bare 12px. */
-	padding-inline-start: calc(var(--space-5) + var(--space-1));
-	font-size: var(--text-size-xs);
-	font-weight: var(--text-weight-semibold);
 	color: var(--text-dim);
 	text-transform: uppercase;
 	letter-spacing: 0.04em;

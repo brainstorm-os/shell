@@ -21,53 +21,26 @@
 	text-align: center;
 }
 
-.storage-panel__list {
-	display: flex;
-	flex: 1;
-	flex-direction: column;
-	gap: var(--space-0_5);
-	min-height: 0;
-	margin: 0;
-	padding: 0;
-	overflow-y: auto;
-	list-style: none;
-}
-
-.storage-row {
-	display: block;
-}
-
-.storage-row__inner {
-	display: grid;
-	/* minmax(0, 1fr) — a bare `1fr` keeps its default `min-width: auto`, so a
-	   long nowrap filename forces the track wider than the panel and the whole
-	   popover scrolls sideways; minmax(0,…) lets the name column shrink and the
-	   ellipsis do its job. */
-	grid-template-columns: 32px minmax(0, 1fr) auto auto;
-	align-items: center;
-	gap: var(--space-3);
-	padding: var(--space-2);
-	border-radius: var(--radius-sm);
-}
-
-.storage-row__inner:hover {
-	background: var(--hover);
-}
-
-/* Upload blobs bound to a File entity open in Preview; reset the button to
-   the row layout and signal it's actionable. */
+/* An openable upload's name is a button (the keyboard path to Preview);
+   reset it to read as the cell's text. */
 .storage-row__open {
-	width: 100%;
 	appearance: none;
+	max-width: 100%;
+	padding: 0;
 	border: none;
 	background: transparent;
 	color: inherit;
 	font: inherit;
-	text-align: left;
+	text-align: start;
 	cursor: pointer;
 }
 
-.storage-row__thumb {
+.storage-row__open:hover {
+	text-decoration: underline;
+}
+
+/* Scoped to (0,2,0) to beat the grid's `.fg-record-icon img` em sizing. */
+.storage-table .storage-row__thumb {
 	width: 32px;
 	height: 32px;
 	border-radius: var(--radius-sm);
@@ -98,7 +71,6 @@
 }
 
 .storage-row__size {
-	min-width: 72px;
 	color: var(--text-dim);
 	font-size: var(--text-size-sm);
 	font-variant-numeric: tabular-nums;

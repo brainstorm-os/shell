@@ -238,5 +238,15 @@
   "runs.trace.durationMs": "{ms} ms",
   "runs.trace.outcome.ok": "OK",
   "runs.trace.outcome.error": "Errore",
-  "runs.trace.outcome.denied": "Negato"
+  "runs.trace.outcome.denied": "Negato",
+  "workflows.column.name": "Workflow",
+  "workflows.column.steps": "Passaggi",
+  "workflows.column.status": "Stato",
+  "reminders.column.subject": "Promemoria",
+  "reminders.column.due": "Scadenza",
+  "reminders.column.status": "Stato",
+  "reminders.column.repeat": "Ripetizione",
+  "runs.column.workflow": "Workflow",
+  "runs.column.status": "Stato",
+  "runs.column.triggered": "Avviato"
 }
