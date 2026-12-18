@@ -225,6 +225,7 @@ const NULL_VOCAB = () => null;
 import { subscribe as subscribePerf, time } from "@brainstorm-os/sdk/perf";
 import { type ReactElement, createElement } from "react";
 import { type Backlink, backlinksFor } from "./logic/backlinks";
+import { lockedDropFilter } from "./logic/board-drop";
 import { pickerCandidatesForEntity, sourceMatches } from "./logic/collections-for-entity";
 import {
 	type PropertyReuseDecision,
@@ -2975,15 +2976,22 @@ async function onDropObjectToGroup(
 	const groupValue = groupKey ?? "";
 	const now = Date.now();
 	const added: string[] = [];
-	for (const item of payload.items) {
+	const { writable, lockedSkipped } = lockedDropFilter(
+		payload.items.map((item) => item.entityId),
+		state.db.entities,
+	);
+	for (const entityId of writable) {
 		try {
-			await update(item.entityId, { [propertyId]: groupValue });
+			await update(entityId, { [propertyId]: groupValue });
 		} catch {
 			continue; // a write the target can't make (fail-closed cap) — skip it
 		}
-		added.push(item.entityId);
+		added.push(entityId);
 	}
-	if (added.length === 0) return;
+	if (added.length === 0) {
+		if (lockedSkipped > 0) flashStatus(lockedSuffix(lockedSkipped).trim(), "warn");
+		return;
+	}
 	if (list) {
 		// Re-grouped already; the pin half is re-gated against the live lock,
 		// since the updates above awaited.
@@ -3005,9 +3013,10 @@ async function onDropObjectToGroup(
 	renderActiveView(state);
 	renderInspector(state);
 	flashStatus(
-		groupKey === null
+		(groupKey === null
 			? t("brainstorm.database.status.addedToColumn")
-			: t("brainstorm.database.status.addedToGroup", { group: groupKey }),
+			: t("brainstorm.database.status.addedToGroup", { group: groupKey })) +
+			lockedSuffix(lockedSkipped),
 		"ready",
 	);
 }
