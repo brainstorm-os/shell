@@ -148,6 +148,15 @@ export function yearlyOccurrence(ms: number, now: number = Date.now()): number {
 	return candidate.getTime();
 }
 
+/** A yearly calendar shows this year's occurrence; a move keeps the stored year. */
+export function keepStoredYear(stored: unknown, moved: unknown): unknown {
+	const from = toEpochMs(stored);
+	if (from === null || typeof moved !== "number") return moved;
+	const at = new Date(moved);
+	at.setFullYear(new Date(from).getFullYear());
+	return at.getTime();
+}
+
 export type DatabaseGridProps = {
 	view: ListView;
 	/** The view's rows, filtered and in display order. */
@@ -503,6 +512,10 @@ export function DatabaseGrid(props: DatabaseGridProps): ReactElement {
 			: undefined;
 		const labelKey = timelineLayout?.labelProperty ?? null;
 
+		const yearlyKey =
+			calendarLayout?.recurring === CalendarRecurring.Yearly
+				? calendarLayout.primaryDateProperty
+				: null;
 		return withBrainstormGrid<EntityRow>(
 			{
 				id: DATABASE_GRID_ID,
@@ -515,6 +528,16 @@ export function DatabaseGrid(props: DatabaseGridProps): ReactElement {
 					isEqual: sameRow,
 					update: async (patches) => {
 						const writes = storedPatches(patches, byId, specs, isEntityLocked);
+						if (yearlyKey) {
+							for (const write of writes) {
+								if (!(yearlyKey in write.patch)) continue;
+								const row = byId.get(write.id);
+								write.patch[yearlyKey] = keepStoredYear(
+									row ? readPropertyPath(row, yearlyKey) : null,
+									write.patch[yearlyKey],
+								);
+							}
+						}
 						if (writes.length > 0) await onWrite(writes);
 					},
 					...(props.manualOrder

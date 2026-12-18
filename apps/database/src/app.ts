@@ -335,7 +335,6 @@ import {
 	orderViewsForStrip,
 	reorderViews,
 } from "./logic/view-strip";
-import { CalendarView } from "./react/calendar-view";
 import { InspectorProperties } from "./react/inspector-properties";
 // Aliased: the model type `ListView` (a `brainstorm/ListView/v1` value
 // in app state, owned by `types/list-view.ts`) collides with the new
@@ -349,8 +348,7 @@ import {
 	renderEmpty,
 	renderViewBodyReact,
 } from "./react/mount";
-import { TimelineView } from "./react/timeline-view";
-import { entityIcon, entityTitle, formatDate, formatDateTime, typeLabel } from "./render/cells";
+import { entityIcon, entityTitle, formatDateTime, typeLabel } from "./render/cells";
 import { IconKind } from "./types/icon";
 import { IntentVerb } from "./types/intent";
 import type { List } from "./types/list";
@@ -364,7 +362,6 @@ import type {
 	TimelineLayoutOptions,
 } from "./types/list-view";
 import {
-	CalendarRange,
 	ChartType,
 	EmptyPlacement,
 	ListViewKind,
@@ -394,7 +391,6 @@ type AppState = {
 	db: InMemoryEntities;
 	active: ViewSelection;
 	selection: SelectionState;
-	calendarCursor: number;
 	chrome: ChromeState;
 	/** Entity id whose grid title editor should open on the next paint — the
 	 *  create→type→Enter keyboard handoff (F-215) and the row-menu Rename
@@ -656,7 +652,6 @@ function bootApp(): void {
 		db: emptyEntities(),
 		active: { listId: "", viewId: "" },
 		selection: createSelection(),
-		calendarCursor: Date.now(),
 		chrome: {
 			sidebarOpen: readBoolPref(LS_SIDEBAR_OPEN_KEY, true),
 			inspectorOpen: false,
@@ -1435,11 +1430,6 @@ function renderActiveViewInner(state: AppState): void {
 		return;
 	}
 
-	const handleSelect = (entity: EntityRow, modifiers: SelectionModifiers) =>
-		onSelectEntity(state, entity, modifiers);
-	const handleOpen = (entity: EntityRow) => onOpenEntity(state, entity);
-	const handleOpenInspector = (entity: EntityRow) => onOpenInspector(state, entity);
-
 	const selection = selectionBarProps(state);
 
 	// Every active view kind is React now (some still delegate their body
@@ -1456,55 +1446,11 @@ function renderActiveViewInner(state: AppState): void {
 		case ListViewKind.Board:
 			if (view.groupBy) reactBody = databaseGridElement(state, view, compiledView);
 			break;
-		case ListViewKind.Calendar: {
-			if (!view.groupBy) break;
-			const groupBy = view.groupBy;
-			reactBody = createElement(CalendarView, {
-				compiled: compiledView,
-				layout: view.layoutOptions as CalendarLayoutOptions,
-				groupBy,
-				cursorMonth: state.calendarCursor,
-				selectedIds: state.selection.selectedIds,
-				onSelect: handleSelect,
-				onOpen: handleOpen,
-				onPrev: () => {
-					state.calendarCursor = shiftCalendar(
-						state.calendarCursor,
-						(view.layoutOptions as CalendarLayoutOptions).range,
-						-1,
-					);
-					renderActiveView(state);
-				},
-				onNext: () => {
-					state.calendarCursor = shiftCalendar(
-						state.calendarCursor,
-						(view.layoutOptions as CalendarLayoutOptions).range,
-						1,
-					);
-					renderActiveView(state);
-				},
-				onToday: () => {
-					state.calendarCursor = Date.now();
-					renderActiveView(state);
-				},
-				onRangeChange: (range) => updateCalendarRange(state, view, range),
-				onMoveToDay: (entity, dayStart) => onMoveToDay(state, view, entity, dayStart),
-			});
+		case ListViewKind.Calendar:
+		case ListViewKind.Timeline:
+			if ((view.layoutOptions as CalendarLayoutOptions | TimelineLayoutOptions).primaryDateProperty)
+				reactBody = databaseGridElement(state, view, compiledView);
 			break;
-		}
-		case ListViewKind.Timeline: {
-			reactBody = createElement(TimelineView, {
-				compiled: compiledView,
-				layout: view.layoutOptions as TimelineLayoutOptions,
-				selectedIds: state.selection.selectedIds,
-				onSelect: handleSelect,
-				onOpen: handleOpen,
-				onMoveItem: (entity, newStart, newEnd) => onTimelineMove(state, view, entity, newStart, newEnd),
-				onResizeItem: (entity, newEnd) => onTimelineResize(state, view, entity, newEnd),
-				links: state.db.links,
-			});
-			break;
-		}
 	}
 
 	if (reactBody) {
@@ -1559,21 +1505,6 @@ function getTitleSource(state: AppState): EntityTitleSource {
 		displayTitle: (e) => entityTitle(e as unknown as EntityRow),
 	};
 	return dbTitleSource;
-}
-
-function shiftCalendar(ms: number, range: CalendarRange, delta: number): number {
-	const d = new Date(ms);
-	if (range === CalendarRange.Week) {
-		d.setDate(d.getDate() + 7 * delta);
-		return d.getTime();
-	}
-	if (range === CalendarRange.Year) {
-		d.setFullYear(d.getFullYear() + delta);
-		return d.getTime();
-	}
-	d.setDate(1);
-	d.setMonth(d.getMonth() + delta);
-	return d.getTime();
 }
 
 /** The inspector's read-only lock toggle — the SHARED affordance
@@ -3100,60 +3031,6 @@ async function onDropObjectToGroup(
 			: t("brainstorm.database.status.addedToGroup", { group: groupKey }),
 		"ready",
 	);
-}
-
-function onMoveToDay(state: AppState, view: ListView, entity: EntityRow, dayStart: number): void {
-	// The calendar buckets by `layoutOptions.primaryDateProperty` (the date
-	// axis), NOT `groupBy` (that's only the colour fallback). Writing
-	// groupBy here clobbered `statusKey` with a timestamp and the pill
-	// never moved — i.e. drag looked broken.
-	const dateProp = (view.layoutOptions as CalendarLayoutOptions)?.primaryDateProperty;
-	if (!dateProp || isRecordLocked(entity)) return;
-	void persistEntityPatch(state, entity, { [dateProp]: dayStart });
-	flashStatus(t("brainstorm.database.status.movedToDate", { date: formatDate(dayStart) }), "ready");
-}
-
-/** 9.12.10 — timeline bar drag-to-move: writes the whole-day-shifted
- *  dates back to the entity's primary (and, for spans, end) date
- *  properties — the horizontal analogue of the calendar's `onMoveToDay`. */
-function onTimelineMove(
-	state: AppState,
-	view: ListView,
-	entity: EntityRow,
-	newStartMs: number,
-	newEndMs: number | null,
-): void {
-	const layout = view.layoutOptions as TimelineLayoutOptions;
-	if (!layout?.primaryDateProperty || isRecordLocked(entity)) return;
-	void persistEntityPatch(state, entity, {
-		[layout.primaryDateProperty]: newStartMs,
-		...(newEndMs !== null && layout.endDateProperty ? { [layout.endDateProperty]: newEndMs } : {}),
-	});
-	flashStatus(`Moved to ${formatDate(newStartMs)}`, "ready");
-}
-
-/** 9.12.10 — timeline edge drag-to-resize: writes the resized span end
- *  (already clamped ≥ start by the drag math). */
-function onTimelineResize(
-	state: AppState,
-	view: ListView,
-	entity: EntityRow,
-	newEndMs: number,
-): void {
-	const layout = view.layoutOptions as TimelineLayoutOptions;
-	if (!layout?.endDateProperty || isRecordLocked(entity)) return;
-	void persistEntityPatch(state, entity, { [layout.endDateProperty]: newEndMs });
-	flashStatus(`Resized to end ${formatDate(newEndMs)}`, "ready");
-}
-
-function updateCalendarRange(state: AppState, view: ListView, range: CalendarRange): void {
-	const next: CalendarLayoutOptions = {
-		...(view.layoutOptions as CalendarLayoutOptions),
-		range,
-	};
-	updateViewLayout(state, view.id, next);
-	renderActiveView(state);
-	schedulePersist(state);
 }
 
 function patchBoardLayout(

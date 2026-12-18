@@ -5,6 +5,7 @@ import { act } from "react";
 import { type Root, createRoot } from "react-dom/client";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { EntityRow } from "../logic/in-memory-entities";
+import { changeViewKind } from "../logic/list-crud";
 import { type ListView, ListViewKind } from "../types/list-view";
 import { DatabaseGrid, type DatabaseGridProps } from "./database-grid";
 
@@ -140,5 +141,28 @@ describe("DatabaseGrid", () => {
 			cell?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
 		});
 		expect(props.onCurrentChange).toHaveBeenCalledWith("b");
+	});
+
+	it("places records on the calendar by their date property", () => {
+		const today = new Date();
+		today.setHours(12, 0, 0, 0);
+		const rows = [row("a", "Alpha", { dueDate: today.getTime() }), row("b", "Beta")];
+		mount({ view: changeViewKind(gridView, ListViewKind.Calendar), rows, allRows: rows });
+		const placed = [...document.querySelectorAll<HTMLElement>("[data-record]")];
+		expect(placed.map((el) => el.dataset.record)).toEqual(["a"]);
+		expect(placed[0]?.textContent).toContain("Alpha");
+	});
+
+	it("draws a timeline bar for each dated record", () => {
+		const today = new Date();
+		today.setHours(12, 0, 0, 0);
+		const rows = [row("a", "Alpha", { dueDate: today.getTime() })];
+		const props = mount({
+			view: changeViewKind(gridView, ListViewKind.Timeline),
+			rows,
+			allRows: rows,
+		});
+		expect(document.querySelector("[data-record='a']")).not.toBeNull();
+		expect(props.onViewChange).not.toHaveBeenCalled();
 	});
 });

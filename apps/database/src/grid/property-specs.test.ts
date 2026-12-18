@@ -11,7 +11,13 @@ import { PropertyKind, type PropertySpec, type RecordPatch } from "@react-fancy-
 import { describe, expect, it } from "vitest";
 import { TITLE_COLUMN_ID } from "../logic/column-layout";
 import type { EntityRow } from "../logic/in-memory-entities";
-import { LockedRecordError, reorderedIds, storedPatches, yearlyOccurrence } from "./database-grid";
+import {
+	LockedRecordError,
+	keepStoredYear,
+	reorderedIds,
+	storedPatches,
+	yearlyOccurrence,
+} from "./database-grid";
 import { type PropertySpecInput, buildPropertySpecs, optionOf, toEpochMs } from "./property-specs";
 
 function row(id: string, properties: Record<string, unknown>): EntityRow {
@@ -280,5 +286,14 @@ describe("helpers", () => {
 		expect(new Date(yearlyOccurrence(birthday, now)).getUTCFullYear()).toBe(2027);
 		const summer = Date.parse("1990-07-05T12:00:00Z");
 		expect(new Date(yearlyOccurrence(summer, now)).getUTCFullYear()).toBe(2026);
+	});
+
+	it("moving a yearly date keeps the year it was stored with", () => {
+		const stored = Date.parse("1990-01-05T12:00:00Z");
+		const moved = Date.parse("2027-01-09T12:00:00Z");
+		const kept = new Date(keepStoredYear(stored, moved) as number);
+		expect(kept.getFullYear()).toBe(1990);
+		expect(kept.getDate()).toBe(new Date(moved).getDate());
+		expect(keepStoredYear(null, moved)).toBe(moved);
 	});
 });
