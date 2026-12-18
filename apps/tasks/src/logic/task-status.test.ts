@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { TaskSurface } from "../types/surface";
 import { Priority, type Task } from "../types/task";
-import { isDone, isOverdue, surfaceFor } from "./task-status";
+import { isDone, isOverdue, isReorderable, surfaceFor } from "./task-status";
 
 function baseTask(overrides: Partial<Task> = {}): Task {
 	return {
@@ -88,5 +88,24 @@ describe("surfaceFor", () => {
 
 	it("done tasks still get a surface (caller decides whether to show)", () => {
 		expect(surfaceFor(baseTask({ completedAt: 0 }), END_OF_TODAY)).toBe(TaskSurface.Inbox);
+	});
+});
+
+describe("isReorderable", () => {
+	const base = { completedAt: null, statusKey: null } as Pick<
+		Task,
+		"completedAt" | "statusKey" | "locked"
+	>;
+
+	it("lets an open, unlocked task move", () => {
+		expect(isReorderable(base)).toBe(true);
+	});
+
+	it("keeps a locked task where it is, as the board does", () => {
+		expect(isReorderable({ ...base, locked: true })).toBe(false);
+	});
+
+	it("keeps a closed task where it is", () => {
+		expect(isReorderable({ ...base, completedAt: 1 })).toBe(false);
 	});
 });

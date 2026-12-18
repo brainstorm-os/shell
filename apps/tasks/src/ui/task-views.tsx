@@ -31,7 +31,7 @@ import { t, tCount } from "../i18n/t";
 import { type BoardColumn, effectiveStatusKey } from "../logic/compile-board";
 import { type GanttModel, dayStart } from "../logic/gantt";
 import { TASK_SORTS, TaskSort } from "../logic/task-sort";
-import { isClosed } from "../logic/task-status";
+import { isClosed, isReorderable } from "../logic/task-status";
 import { formatMinutes } from "../logic/task-time";
 import { TaskSurface, UPCOMING_GROUPINGS, UpcomingGrouping } from "../types/surface";
 import { type Task, TaskStatus } from "../types/task";
@@ -123,17 +123,17 @@ export function TaskListView({ view, gridId, model, ariaLabel, onReorder }: Task
 					beforeId,
 				);
 				store.applyOrder(next);
-				const open = new Set(snapshot.filter((task) => !isClosed(task)).map((task) => task.id));
-				onReorder(next.filter((id) => open.has(id)));
+				const movable = new Set(snapshot.filter(isReorderable).map((task) => task.id));
+				onReorder(next.filter((id) => movable.has(id)));
 			},
 			canMove: (ids) => {
-				const open = new Set(
+				const movable = new Set(
 					store
 						.getSnapshot()
-						.filter((task) => !isClosed(task))
+						.filter(isReorderable)
 						.map((task) => task.id),
 				);
-				return ids.every((id) => open.has(id));
+				return ids.every((id) => movable.has(id));
 			},
 		};
 	}, [onReorder, store]);

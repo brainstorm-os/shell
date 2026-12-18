@@ -95,6 +95,7 @@ import {
 	type CompletionState,
 	completionStateOf,
 	isClosed,
+	isReorderable,
 	nextCompletionState,
 	withCompletionState,
 } from "./logic/task-status";
@@ -972,7 +973,7 @@ export function TasksApp({ entityTitleSource }: TasksAppProps) {
 			const idx = new Map(orderedIds.map((id, i) => [id, i] as const));
 			for (const task of dataRef.current.tasks) {
 				const next = idx.get(task.id);
-				if (next === undefined || isClosed(task) || task.sortIndex === next) continue;
+				if (next === undefined || !isReorderable(task) || task.sortIndex === next) continue;
 				saveTask({ ...task, sortIndex: next, updatedAt: nowAnchor() });
 			}
 		},
