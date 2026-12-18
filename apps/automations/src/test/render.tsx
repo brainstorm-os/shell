@@ -1,11 +1,15 @@
 // @vitest-environment jsdom
 /**
  * Tiny React test harness — `createRoot` + async `act`, mirroring the
- * react-yjs suite (no @testing-library dependency). `renderInto` mounts a
+ * react-yjs suite (no @testing-library dependency), inside the menu runtime the
+ * app's root mounts. `renderInto` mounts a
  * node and returns the container + an `unmount`; `flush` lets effects /
- * microtask-coalesced state settle before assertions.
+ * microtask-coalesced state settle before assertions. A suite that draws a
+ * fancy-grid table calls `stubGridLayout()` from
+ * `@brainstorm-os/sdk/fancy-grid/testing` in `beforeAll`.
  */
 
+import { BrainstormMenuProvider } from "@brainstorm-os/sdk/menus";
 import { type ReactNode, act } from "react";
 import { type Root, createRoot } from "react-dom/client";
 
@@ -23,14 +27,14 @@ export async function renderInto(node: ReactNode): Promise<RenderHandle> {
 	document.body.appendChild(container);
 	const root = createRoot(container);
 	await act(async () => {
-		root.render(node);
+		root.render(<BrainstormMenuProvider>{node}</BrainstormMenuProvider>);
 	});
 	return {
 		container,
 		root,
 		rerender: async (next) => {
 			await act(async () => {
-				root.render(next);
+				root.render(<BrainstormMenuProvider>{next}</BrainstormMenuProvider>);
 			});
 		},
 		unmount: async () => {
@@ -63,4 +67,14 @@ export async function typeInto(
 	await act(async () => {
 		el.dispatchEvent(new Event("input", { bubbles: true }));
 	});
+}
+
+/** A fancy-grid table's record rows, in display order (header and detail rows left out). */
+export function gridRows(root: ParentNode): HTMLElement[] {
+	return Array.from(root.querySelectorAll<HTMLElement>('[role="row"][data-line]'));
+}
+
+/** One cell of a grid record row, by its property key. */
+export function gridCell(row: Element | undefined, key: string): HTMLElement | null {
+	return row?.querySelector<HTMLElement>(`[data-key="${key}"]`) ?? null;
 }

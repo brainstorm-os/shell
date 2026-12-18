@@ -161,23 +161,10 @@
 	justify-content: space-between;
 }
 
-.backup-migration__table {
-	width: 100%;
-	border-collapse: collapse;
-	font-size: var(--text-size-sm);
-	color: var(--color-text-secondary);
-}
-
-.backup-migration__table th,
-.backup-migration__table td {
-	padding: var(--space-1);
-	text-align: left;
-	border-bottom: var(--border-width) solid var(--color-border-subtle);
-}
-
-.backup-migration__table th {
-	font-weight: var(--text-weight-medium);
-	color: var(--color-text-tertiary);
+.backup-migration__mapping {
+	border: var(--border-width) solid var(--color-border-subtle);
+	border-radius: var(--radius-md);
+	overflow: hidden;
 }
 
 /* F-395 — the done state's failure detail: each `failed` row expands into its

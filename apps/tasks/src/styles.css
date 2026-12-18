@@ -305,353 +305,27 @@ body.is-resizing .tasks-resize {
 	background: var(--color-accent-subtle, color-mix(in srgb, var(--accent) 10%, transparent));
 }
 
-/* Status board (9.14.10). */
-.tasks-board {
-	display: flex;
-	gap: var(--space-3);
-	align-items: flex-start;
+/* Board + timeline (9.14.10 / 9.14.11): fancy-grid layouts. The board and
+   the timeline fill the content pane; a list grows with its rows and scrolls
+   with the pane. */
+.tasks-grid--board {
 	height: 100%;
-	overflow-x: auto;
-	overflow-y: hidden;
-	padding: var(--space-2);
-	box-sizing: border-box;
 }
 
-.tasks-board__column {
-	/* Fixed, uniform column width. `min-width: 0` is load-bearing: a flex
-	   item defaults to `min-width: auto`, so a card with a long unbreakable
-	   task name would otherwise stretch its column past the basis — giving
-	   every column a different width. Pinning min-width to 0 forces the
-	   content (the card rows) to ellipsize within the column instead. */
-	flex: 0 0 264px;
-	min-width: 0;
-	display: flex;
-	flex-direction: column;
-	max-height: 100%;
-	border-radius: var(--radius-md);
-	background: color-mix(in srgb, currentColor 4%, transparent);
-	border: var(--border-width) solid transparent;
-}
-
-.tasks-board__column[data-drop-target="true"] {
-	border-color: var(--accent);
-	background: var(--color-accent-subtle, color-mix(in srgb, var(--accent) 8%, transparent));
-}
-
-.tasks-board__column-header {
-	display: flex;
-	align-items: center;
-	gap: var(--space-2);
-	padding: var(--space-2) var(--space-2);
-	font-weight: var(--text-weight-semibold, 600);
-	position: sticky;
-	top: 0;
-}
-
-.tasks-board__column-count {
-	color: var(--color-text-secondary, var(--text-dim));
-	font-variant-numeric: tabular-nums;
-	font-weight: var(--text-weight-regular, 400);
-}
-
-.tasks-board__cards {
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-1);
-	padding: 0 var(--space-2) var(--space-2);
-	overflow-y: auto;
-	min-width: 0;
-	min-height: 40px;
-}
-
-.tasks-board__card {
-	border-radius: var(--radius-sm);
-	background: var(--bg-elev, var(--bg-elev, transparent));
-	cursor: grab;
-	/* Let the card row's name/chips ellipsize inside the fixed column rather
-	   than widen it (pairs with the column's min-width: 0). */
-	min-width: 0;
-	overflow: hidden;
-	/* F-206: the cards container is height-constrained, and `overflow: hidden`
-	   zeroes a flex item's automatic min-height — without this every card in a
-	   full column shrinks (default flex-shrink: 1) to a clipped sliver. Each
-	   card keeps its natural height; the column scrolls instead. */
-	flex-shrink: 0;
-}
-
-.tasks-board__card[data-dragging="true"] {
-	opacity: 0.5;
-}
-
-/* In the narrow board card the object-menu ⋯ is hidden at rest and revealed on
- * hover; if it took flow it would shrink the card content and jump. Float it
- * top-start instead so hover reveals it WITHOUT reflow. */
-.tasks-board__card .task-row {
-	position: relative;
-}
-
-.tasks-board__card .bs-object-menu__more {
-	position: absolute;
-	inset-block-start: var(--space-2);
-	inset-inline-end: var(--space-2);
-	margin: 0;
-}
-
-.tasks-board__empty {
-	padding: var(--space-2) var(--space-2);
-	font-size: var(--text-size-sm);
-	color: var(--color-text-secondary, var(--text-dim));
-	font-style: italic;
-}
-
-/* Per-column inline add (F-207). */
-.tasks-board__add {
-	flex-shrink: 0;
-	padding: 0 var(--space-2) var(--space-2);
-}
-
-.tasks-board__add-button {
-	width: 100%;
-	text-align: left;
-	background: none;
-	border: none;
-	padding: var(--space-1);
-	border-radius: var(--radius-sm);
-	color: var(--color-text-secondary, var(--text-dim));
-	font: inherit;
-	font-size: var(--text-size-sm);
-	cursor: pointer;
-}
-
-.tasks-board__add-button:hover {
-	background: var(--hover);
-	color: var(--text);
-}
-
-.tasks-board__add-input {
-	width: 100%;
-	box-sizing: border-box;
-	padding: var(--space-1);
-	border: var(--border-width) solid var(--accent);
-	border-radius: var(--radius-sm);
-	background: var(--bg-elev, transparent);
-	color: var(--text);
-	font: inherit;
-	font-size: var(--text-size-sm);
-}
-
-/* Timeline / Gantt (9.14.11). Geometry (left/width/top/height) is inline
-   from TIMELINE_METRICS; the CSS owns only the skin. */
 .tasks-timeline {
 	display: flex;
 	flex-direction: column;
 	height: 100%;
 	min-height: 0;
-	box-sizing: border-box;
 }
 
-/* The toolbar shares the 44px panel-header baseline + subtle bottom border so
-   it reads as one fixed chrome strip above the scrolling stage. */
-.tasks-timeline__toolbar {
-	flex: 0 0 auto;
-	display: flex;
-	align-items: center;
-	justify-content: flex-end;
-	gap: var(--space-2);
-	height: 44px;
-	padding: 0 var(--space-3);
-	border-bottom: var(--border-width) solid var(--color-border-subtle, var(--border));
-}
-
-.tasks-timeline__scroll {
-	position: relative;
+.tasks-grid--timeline {
 	flex: 1 1 auto;
 	min-height: 0;
-	overflow: auto;
-	padding: 0 var(--space-3) var(--space-5);
 }
 
-.tasks-timeline__scroll:focus-visible {
-	outline: 2px solid var(--color-focus-ring);
-	outline-offset: -2px;
-}
-
-.tasks-timeline__stage {
-	position: relative;
-}
-
-/* Structural under-layer: weekend shading + month separators. */
-.tasks-timeline__grid {
-	position: absolute;
-	inset: 0;
-	z-index: 0;
-	pointer-events: none;
-}
-
-.tasks-timeline__weekend {
-	position: absolute;
-	background: color-mix(in srgb, var(--text) 3%, transparent);
-}
-
-.tasks-timeline__month-sep {
-	position: absolute;
-	width: var(--border-width);
-	background: var(--color-border-subtle, var(--border));
-	opacity: 0.6;
-}
-
-/* The date stripe stays pinned to the top of the scroll viewport while the
-   lanes scroll under it (sticky); it scrolls horizontally with the stage so
-   the day columns stay aligned with the bars. */
-.tasks-timeline__axis {
-	position: sticky;
-	top: 0;
-	z-index: 4;
-	background: var(--bg);
-	border-bottom: var(--border-width) solid var(--color-border-subtle, var(--border));
-}
-
-.tasks-timeline__axis-day {
-	position: absolute;
-	top: 0;
-	bottom: 0;
-	display: flex;
-	align-items: flex-end;
-	justify-content: center;
-	padding-bottom: var(--space-1);
-	box-sizing: border-box;
-	font-size: var(--text-size-sm);
-	color: var(--text-dim);
-	font-variant-numeric: tabular-nums;
-}
-
-.tasks-timeline__axis-day[data-weekend="true"] {
-	color: var(--text-faint);
-}
-
-.tasks-timeline__axis-day[data-today="true"] {
-	color: var(--accent-fg);
-	font-weight: var(--text-weight-semibold, 600);
-}
-
-/* Today's number gets a filled accent pip so the date stripe echoes the
-   today line in the lanes below. */
-.tasks-timeline__axis-day[data-today="true"]::after {
-	content: "";
-	position: absolute;
-	inset: auto auto var(--space-1) 50%;
-	transform: translateX(-50%);
-	z-index: -1;
-	width: 22px;
-	height: 22px;
-	border-radius: 999px;
-	background: var(--accent);
-}
-
-/* Month name lives in the top band of the stripe; day numbers sit in the
-   bottom band, so the two never collide. */
-.tasks-timeline__axis-month {
-	position: absolute;
-	top: 5px;
-	left: var(--space-1);
-	white-space: nowrap;
-	font-size: var(--text-size-xs, 11px);
-	font-weight: var(--text-weight-semibold, 600);
-	letter-spacing: 0.04em;
-	text-transform: uppercase;
-	color: var(--text-dim);
-}
-
-.tasks-timeline__edges {
-	position: absolute;
-	top: 0;
-	left: 0;
-	z-index: 1;
-	color: var(--text-faint);
-	pointer-events: none;
-}
-
-.tasks-timeline__edge {
-	stroke-width: 1.5;
-}
-
-.tasks-timeline__bar {
-	position: absolute;
-	z-index: 2;
-	display: flex;
-	align-items: center;
-	box-sizing: border-box;
-	padding: 0 var(--space-2);
-	border: none;
-	border-radius: 999px;
-	background: var(--accent-fill);
-	color: var(--accent-fg);
-	font: inherit;
-	font-size: var(--text-size-sm);
-	font-weight: var(--text-weight-medium, 500);
-	text-align: left;
-	cursor: pointer;
-	box-shadow: var(--shadow-sm);
-	transition: filter 120ms ease, transform 120ms ease, box-shadow 120ms ease;
-}
-
-.tasks-timeline__bar:hover {
-	filter: brightness(1.06);
-	transform: translateY(-1px);
-	box-shadow: var(--shadow-md);
-}
-
-.tasks-timeline__bar[data-state="done"] {
-	background: var(--bg-subtle, var(--bg-elev));
-	box-shadow: inset 0 0 0 var(--border-width) var(--color-border-subtle, var(--border));
-	color: var(--text-faint);
-	text-decoration: line-through;
-}
-
-.tasks-timeline__bar[data-state="overdue"] {
-	background: var(--danger);
-	color: var(--accent-fg);
-}
-
-/* Blocked / inferred-start bars read as outline rather than fill so they're
-   visually distinct from confirmed, scheduled work. */
-.tasks-timeline__bar[data-blocked="true"] {
-	background: var(--accent-soft);
-	box-shadow: inset 0 0 0 var(--border-width) var(--accent);
-	color: var(--text);
-}
-
-.tasks-timeline__bar[data-derived-start="true"] {
-	background: var(--accent-soft);
-	box-shadow: inset 0 0 0 var(--border-width) var(--accent-dim, var(--accent));
-	color: var(--text);
-}
-
-/* Short bars can't hold their label — render the name to the RIGHT of the
-   pill (out in the empty lane) so single-day tasks stay readable. */
-.tasks-timeline__bar--compact {
-	padding: 0;
-	overflow: visible;
-}
-
-.tasks-timeline__bar--compact .tasks-timeline__bar-label {
-	position: absolute;
-	left: 100%;
-	margin-left: var(--space-2);
-	max-width: 240px;
-	color: var(--text);
-	font-weight: var(--text-weight-medium, 500);
-}
-
-.tasks-timeline__bar--compact[data-state="done"] .tasks-timeline__bar-label {
-	color: var(--text-faint);
-}
-
-/* The scroll container is the single Tab stop (aria-activedescendant);
-   the active bar shows the ring only while the container holds focus. */
-.tasks-timeline__scroll:focus-visible .tasks-timeline__bar[aria-selected="true"] {
-	outline: 2px solid var(--color-focus-ring);
-	outline-offset: 2px;
+.tasks-grid--board .task-row {
+	box-shadow: none;
 }
 
 .tasks-timeline__bar-label {
@@ -660,44 +334,13 @@ body.is-resizing .tasks-resize {
 	white-space: nowrap;
 }
 
-.tasks-timeline__today {
-	position: absolute;
-	top: 0;
-	bottom: 0;
-	z-index: 1;
-	width: 2px;
-	margin-left: -1px;
-	background: var(--accent);
-	opacity: 0.55;
-	pointer-events: none;
-}
-
-.tasks-timeline__empty {
-	flex: 1 1 auto;
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	justify-content: center;
-	gap: var(--space-2);
-	padding: var(--space-6) var(--space-4);
-	color: var(--text-faint);
-	text-align: center;
-}
-
-.tasks-timeline__empty svg {
-	color: var(--text-faint);
-	opacity: 0.7;
-}
-
-.tasks-timeline__empty-copy {
-	margin: 0;
-	max-width: 32ch;
-	font-size: var(--text-size-sm);
-	color: var(--color-text-secondary, var(--text-dim));
+.tasks-timeline__bar-label[data-derived-start="true"] {
+	font-style: italic;
 }
 
 .tasks-timeline__unscheduled {
 	flex: 0 0 auto;
+	margin: 0;
 	padding: var(--space-2);
 	font-size: var(--text-size-sm);
 	color: var(--text-faint);
@@ -1266,6 +909,14 @@ body.is-resizing .tasks-resize {
 	font-size: var(--text-size-xs);
 }
 
+/* A header picker: its caption, then the shared select trigger showing the
+   chosen value. */
+.tasks-surface__picker {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-1);
+}
+
 .tasks-surface__count {
 	white-space: nowrap;
 }
@@ -1301,32 +952,6 @@ body.is-resizing .tasks-resize {
 	border-color: var(--border-strong);
 }
 
-/* ─── Section ────────────────────────────────────────────────────── */
-
-.tasks-section {
-	margin-top: var(--space-4);
-}
-
-.tasks-section__heading {
-	font-size: var(--text-size-xs);
-	font-weight: var(--text-weight-semibold);
-	color: var(--text-dim);
-	margin: 0 0 var(--space-1);
-	padding: 0 var(--space-2);
-	letter-spacing: 0.04em;
-	text-transform: uppercase;
-}
-
-.tasks-section[data-section-key="today.overdue"] .tasks-section__heading {
-	color: var(--danger);
-}
-
-.tasks-section__list {
-	list-style: none;
-	margin: 0;
-	padding: 0;
-}
-
 /* ─── Task row ───────────────────────────────────────────────────── */
 
 .task-row {
@@ -1355,16 +980,6 @@ body.is-resizing .tasks-resize {
 	background: var(--hover);
 }
 
-/* Selected row = the task currently shown in the inspector. An accent
- * left bar + tint reads as a sustained selection, distinct from the
- * faint :hover and the transient --highlight ring. Placed after :hover
- * (equal specificity) so it wins while selected. */
-.task-row[data-selected="true"] {
-	background: var(--selected, color-mix(in srgb, var(--accent) 10%, transparent));
-	box-shadow:
-		inset 2px 0 0 var(--accent),
-		inset 0 -1px 0 var(--color-border-subtle, var(--border));
-}
 
 /* Multi-selected rows = the Mod/Shift-click copy-set (the editor-block-style
  * selection the user asked for). A fuller accent wash across the whole row
@@ -1378,25 +993,6 @@ body.is-resizing .tasks-resize {
 	background: color-mix(in srgb, var(--accent) 22%, transparent);
 }
 
-/* Transient highlight ring painted by `highlightTaskRow` after a
- * cross-app `intent.open` targets this task. Border-color + box-shadow
- * fade together so the row visually anchors the user's attention for
- * ~2s without permanently changing the row chrome. */
-.task-row--highlight {
-	animation: task-row-highlight 2200ms ease-out;
-}
-
-@keyframes task-row-highlight {
-	0%,
-	30% {
-		background: color-mix(in srgb, var(--accent) 22%, transparent);
-		box-shadow: inset 0 0 0 1px var(--accent);
-	}
-	100% {
-		background: transparent;
-		box-shadow: inset 0 0 0 1px transparent;
-	}
-}
 
 .task-row[data-done="true"] .task-row__name {
 	color: var(--text-faint);
@@ -1810,8 +1406,7 @@ body.is-resizing .tasks-resize {
 	cursor: grabbing;
 }
 
-.tasks-sidebar__item--dragging,
-.task-row--dragging {
+.tasks-sidebar__item--dragging {
 	opacity: 0.45;
 }
 
@@ -1827,30 +1422,6 @@ body.is-resizing .tasks-resize {
 }
 
 .tasks-sidebar__item-list--drop-end {
-	box-shadow: inset 0 -2px 0 var(--accent);
-}
-
-/* The row's primary affordance is "click to open", so it rests on a pointer
-   even though the whole row is a drag source; the grabbing cursor only kicks
-   in once a drag is actually under way. */
-.tasks-section__list--draggable .task-row[draggable="true"] {
-	cursor: pointer;
-}
-
-.tasks-section__list--draggable .task-row[draggable="true"]:active,
-.task-row--dragging {
-	cursor: grabbing;
-}
-
-.task-row--drop-above {
-	box-shadow: inset 0 2px 0 var(--accent);
-}
-
-.task-row--drop-below {
-	box-shadow: inset 0 -2px 0 var(--accent);
-}
-
-.tasks-section__list--draggable.task-row-list--drop-end {
 	box-shadow: inset 0 -2px 0 var(--accent);
 }
 

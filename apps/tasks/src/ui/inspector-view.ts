@@ -7,8 +7,8 @@
  * (incl. custom props + comments) also lives in the separate `.bs-props` glass
  * inspector toggled from the header.
  *
- * The title reuses the *same* builders the list rows use (`task-row.ts`), so a
- * task's title behaves identically in the list and the detail. The first-class
+ * The title and completion toggle share their tables with the list row
+ * (`completion-toggle.ts`), so both read the same. The first-class
  * fields (status / priority / dates / project / estimate / logged / tags) are
  * edited through the shared property cells, not hand-rolled chips. Closing the
  * route is the header back button's job (the open task is part of the nav
@@ -23,7 +23,7 @@ import {
 import { t } from "../i18n/t";
 import { CompletionState, completionStateOf } from "../logic/task-status";
 import type { Task, TaskComment } from "../types/task";
-import { renderCompletionToggle, renderEditableName } from "./task-row";
+import { renderCompletionToggle, renderEditableName } from "./completion-toggle";
 
 export type TaskDetailViewProps = {
 	task: Task;
@@ -93,7 +93,7 @@ export function renderTaskDetailView(props: TaskDetailViewProps): TaskDetailView
 	titleGroup.appendChild(
 		renderCompletionToggle(task, completionStateOf(task), props.onToggleComplete),
 	);
-	titleGroup.appendChild(renderEditableName(task, props.onRenameTask, { singleClick: true }));
+	titleGroup.appendChild(renderEditableName(task, props.onRenameTask));
 	titleRow.appendChild(titleGroup);
 	root.appendChild(titleRow);
 

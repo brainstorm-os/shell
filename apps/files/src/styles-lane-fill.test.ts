@@ -1,9 +1,9 @@
 /**
  * Lane-fill contract — fixed-lane tile modes must fill their lane box.
  *
- * Grid / Gallery / Icon-list virtualize with FIXED pixel lanes
- * (@tanstack/react-virtual absolute-positions an outer tile div per
- * `TILE_METRICS`/`GALLERY_METRICS` height). The `.content-row__menu-host`
+ * Grid / Gallery / Icon-list draw in the grid's gallery layout, each card a
+ * FIXED pixel height (`--files-tile-height`, from the mode's metrics in
+ * content-list.tsx). The `.content-row__menu-host`
  * passes that height through (`height: 100%`), but the `.content-row`
  * inside must ALSO claim it — an auto-height row shrink-wraps at the
  * lane's top: the gallery flex:1 media band collapses to a thin strip and

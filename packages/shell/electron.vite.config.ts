@@ -100,6 +100,11 @@ export default defineConfig(({ command }) => {
 		renderer: {
 			root: "src/renderer",
 			plugins: [react()],
+			// The data grid's lazily loaded graph view starts a module worker,
+			// which Rollup cannot emit as an IIFE in a code-split build (the same
+			// setting as apps/vite.config.base.ts). The renderer has no workers of
+			// its own, and no renderer surface mounts the graph view.
+			worker: { format: "es" },
 			server: {
 				// PREFERRED, not required. `strictPort: true` made a stale dev
 				// server (or any other project already on 5173) a hard failure —

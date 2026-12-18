@@ -238,5 +238,15 @@
   "runs.trace.durationMs": "{ms} ms",
   "runs.trace.outcome.ok": "OK",
   "runs.trace.outcome.error": "Erreur",
-  "runs.trace.outcome.denied": "Refusé"
+  "runs.trace.outcome.denied": "Refusé",
+  "workflows.column.name": "Workflow",
+  "workflows.column.steps": "Étapes",
+  "workflows.column.status": "Statut",
+  "reminders.column.subject": "Rappel",
+  "reminders.column.due": "Échéance",
+  "reminders.column.status": "Statut",
+  "reminders.column.repeat": "Répétition",
+  "runs.column.workflow": "Workflow",
+  "runs.column.status": "Statut",
+  "runs.column.triggered": "Déclenché"
 }

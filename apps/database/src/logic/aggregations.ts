@@ -286,12 +286,6 @@ export function formatAggregation(result: AggregationResult, def?: PropertyDef):
 	}
 }
 
-/** The default aggregation a column offers before the user picks one: a sum
- *  for numbers (the most-asked footer), else the non-empty value count. */
-export function defaultAggregationFor(valueType: ValueType): AggregationKind {
-	return valueType === ValueType.Number ? AggregationKind.Sum : AggregationKind.CountValues;
-}
-
 /** Short human label per aggregation — the footer button caption and the
  *  rollup aggregation-picker option label (one source of truth for both). */
 const AGGREGATION_LABELS: Record<AggregationKind, string> = {

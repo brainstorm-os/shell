@@ -68,7 +68,6 @@ import { createEntityIconElement } from "@brainstorm-os/sdk/entity-icon";
 import { isEntityLocked, lockTogglePatch } from "@brainstorm-os/sdk/entity-lock";
 import { IconName, createIconElement } from "@brainstorm-os/sdk/icon";
 import { type LockButtonHandle, createLockButton } from "@brainstorm-os/sdk/lock-button";
-import { mountMenuHost } from "@brainstorm-os/sdk/menus";
 import {
 	type NavHistory,
 	createNavButtons,
@@ -76,6 +75,7 @@ import {
 } from "@brainstorm-os/sdk/nav-history";
 import {
 	type CollectionsEntitiesService,
+	type OpenObjectMenuOptions,
 	attachObjectMenuTrigger,
 	openAnchoredMenu,
 	openObjectMenu,
@@ -89,6 +89,7 @@ import {
 import { createAddIconGlyph } from "@brainstorm-os/sdk/picker-host";
 import { getWidgetLaunch } from "@brainstorm-os/sdk/widget";
 import "@brainstorm-os/sdk/presence-stack.css";
+import { type QueryStore, createQueryStore } from "@brainstorm-os/react-yjs";
 import { renderPresenceHeader } from "@brainstorm-os/sdk/presence-stack";
 import { type EntityTitleSource, PropertiesProvider } from "@brainstorm-os/sdk/property-ui";
 import { formatScalar } from "@brainstorm-os/sdk/property-ui/pure";
@@ -106,14 +107,13 @@ import {
 	objectToTemplateProperties,
 } from "@brainstorm-os/sdk/templates";
 import { type VirtualListHandle, createVirtualList } from "@brainstorm-os/sdk/virtual-list";
+import { DatabaseGrid } from "./grid/database-grid";
 import {
 	type CollapseAllAction,
 	boardVisibleOrder,
 	buildSwimlanes,
-	cellMovePatch,
 	collapseAllPatch,
 	groupWireKey,
-	toggleCollapsed,
 } from "./logic/board-groups";
 import {
 	type BulkUndo,
@@ -126,8 +126,9 @@ import {
 } from "./logic/bulk-edit";
 import { canChangeType, planTypeChange, typeChangePatches } from "./logic/change-type";
 import { buildChartModel } from "./logic/chart-data";
-import { patchColumn, propertyColumns } from "./logic/column-layout";
+import { propertyColumns } from "./logic/column-layout";
 import { type CompiledView, flattenFilter } from "./logic/compile-view";
+import { dragItemsForRow } from "./logic/drag-items";
 import { effectiveColumnDef } from "./logic/effective-def";
 import { acceptsFileDrop, membersWithDroppedFiles } from "./logic/file-drop";
 import {
@@ -224,6 +225,7 @@ const NULL_VOCAB = () => null;
 import { subscribe as subscribePerf, time } from "@brainstorm-os/sdk/perf";
 import { type ReactElement, createElement } from "react";
 import { type Backlink, backlinksFor } from "./logic/backlinks";
+import { lockedDropFilter } from "./logic/board-drop";
 import { pickerCandidatesForEntity, sourceMatches } from "./logic/collections-for-entity";
 import {
 	type PropertyReuseDecision,
@@ -335,16 +337,11 @@ import {
 	orderViewsForStrip,
 	reorderViews,
 } from "./logic/view-strip";
-import { BoardView } from "./react/board-view";
-import { CalendarView } from "./react/calendar-view";
-import { GalleryView } from "./react/gallery-view";
-import { GridView } from "./react/grid-view";
 import { InspectorProperties } from "./react/inspector-properties";
 // Aliased: the model type `ListView` (a `brainstorm/ListView/v1` value
 // in app state, owned by `types/list-view.ts`) collides with the new
 // React component of the same name. Keep the component name parity in
 // the `react/` directory and disambiguate here.
-import { ListView as ListViewComponent } from "./react/list-view";
 import {
 	type SelectionProps,
 	StageEmpty,
@@ -353,8 +350,7 @@ import {
 	renderEmpty,
 	renderViewBodyReact,
 } from "./react/mount";
-import { TimelineView } from "./react/timeline-view";
-import { entityIcon, entityTitle, formatDate, formatDateTime, typeLabel } from "./render/cells";
+import { entityIcon, entityTitle, formatDateTime, typeLabel } from "./render/cells";
 import { IconKind } from "./types/icon";
 import { IntentVerb } from "./types/intent";
 import type { List } from "./types/list";
@@ -364,13 +360,10 @@ import type {
 	CalendarLayoutOptions,
 	ChartLayoutOptions,
 	ColumnSpec,
-	GalleryLayoutOptions,
-	GridLayoutOptions,
-	ListLayoutOptions,
 	ListView,
 	TimelineLayoutOptions,
 } from "./types/list-view";
-import { CalendarRange, EmptyPlacement, ListViewKind, SortDirection } from "./types/list-view";
+import { ChartType, EmptyPlacement, ListViewKind, SortDirection } from "./types/list-view";
 import { FilterGroupOp } from "./types/predicate";
 import { type MenuItem, openContextMenu } from "./ui/context-menu";
 import { humanize } from "./ui/humanize";
@@ -395,7 +388,6 @@ type AppState = {
 	db: InMemoryEntities;
 	active: ViewSelection;
 	selection: SelectionState;
-	calendarCursor: number;
 	chrome: ChromeState;
 	/** Entity id whose grid title editor should open on the next paint — the
 	 *  create→type→Enter keyboard handoff (F-215) and the row-menu Rename
@@ -491,8 +483,7 @@ type PersistedState = {
 let statusTimer: ReturnType<typeof setTimeout> | null = null;
 let sidebarToggle: PanelToggleButtonHandle | null = null;
 let inspectorToggle: PanelToggleButtonHandle | null = null;
-let vaultReloadTimer: ReturnType<typeof setTimeout> | null = null;
-let lastVaultSignature: string | null = null;
+let vaultStore: QueryStore<VaultSnapshot | null> | null = null;
 let persistTimer: ReturnType<typeof setTimeout> | null = null;
 /** Vault-catalog PropertyDefs cached for the column-adder picker
  *  (9.3.5.U.b). Refreshed lazily via `loadVaultProperties` — driven by
@@ -525,10 +516,7 @@ function propertyKindIcon(propertyId: string): IconName {
 /** Vault dictionaries (vocabulary option sets), keyed by dictionary id —
  *  cached alongside `cachedVaultProperties` so filter value-pickers can offer a
  *  Select's options and resolve a stored option id back to its label (F-027). */
-let cachedDictionaries: Record<
-	string,
-	{ id: string; items: ReadonlyArray<{ id: string; label: string }> }
-> = {};
+let cachedDictionaries: Record<string, Dictionary> = {};
 
 /** The selectable options (id + label) for a vocabulary/Select property, or
  *  `null` when the property isn't vocabulary-backed. Drives the filter value
@@ -612,9 +600,8 @@ const reconciledViewSnapshot = new Map<string, string>();
 bootApp();
 
 function bootApp(): void {
-	// Stand up the fancy-menus runtime so object / context menus open through
-	// the shared bridge (Stage 8.8).
-	mountMenuHost();
+	// The fancy-menus provider lives in the stage's React root
+	// (`mountReactRoot`), which the first `renderActiveView` creates.
 	// Widget-mode (9.12.30): the dashboard launched this bundle as the Chart
 	// widget — mount the compact chart instead of the full app.
 	const widgetLaunch = getWidgetLaunch();
@@ -661,7 +648,6 @@ function bootApp(): void {
 		db: emptyEntities(),
 		active: { listId: "", viewId: "" },
 		selection: createSelection(),
-		calendarCursor: Date.now(),
 		chrome: {
 			sidebarOpen: readBoolPref(LS_SIDEBAR_OPEN_KEY, true),
 			inspectorOpen: false,
@@ -1281,6 +1267,102 @@ function chartElement(state: AppState, view: ListView, compiledView: CompiledVie
 	});
 }
 
+/** Every view the data grid draws (Grid-4 / Grid-6): the saved view, its
+ *  compiled rows, and the app's handlers for what the grid reports. */
+function databaseGridElement(
+	state: AppState,
+	view: ListView,
+	compiledView: CompiledView,
+): ReactElement {
+	const chartLayout =
+		view.kind === ListViewKind.Chart ? (view.layoutOptions as ChartLayoutOptions) : null;
+	const groupBy = view.kind === ListViewKind.Board ? view.groupBy : null;
+	const properties = getRuntime()?.services?.properties;
+	return createElement(DatabaseGrid, {
+		view,
+		rows: compiledView.rows,
+		allRows: state.db.entities,
+		links: state.db.links,
+		catalog: cachedVaultProperties,
+		dictionaries: cachedDictionaries,
+		displayName: propertyDisplayName,
+		selectedIds: state.selection.selectedIds,
+		pendingTitleEditId: state.pendingTitleEdit,
+		onPendingTitleEditHandled: () => {
+			state.pendingTitleEdit = null;
+		},
+		manualOrder: true,
+		emptyState: null,
+		numberChart:
+			chartLayout?.chartType === ChartType.Number ? chartElement(state, view, compiledView) : null,
+		onViewChange: (next) => replaceView(state, next),
+		onWrite: (patches) => persistEntityPatches(state, patches),
+		onRejected: () =>
+			flashStatus(
+				plural(
+					1,
+					"brainstorm.database.bulk.lockedSkipped.one",
+					"brainstorm.database.bulk.lockedSkipped.other",
+				),
+				"warn",
+			),
+		onSelectionChange: (ids) => onGridSelection(state, ids),
+		onCurrentChange: (id) => onGridCurrent(state, id),
+		onOpen: (entity) => onOpenInspector(state, entity),
+		onReorder: (ids) => updateViewManualOrder(state, view.id, ids),
+		recordMenu: (records) => {
+			const [only] = records;
+			return records.length === 1 && only ? rowObjectMenuOptions(state, only) : null;
+		},
+		dragItems: (entity) => dragItemsForRow(entity, state.selection.selectedIds, compiledView.rows),
+		...(groupBy
+			? {
+					onDropObject: (key: string, payload: ObjectDragPayload) =>
+						void onDropObjectToGroup(state, view, groupBy.propertyId, key || null, payload),
+				}
+			: {}),
+		...(properties?.setDictionary
+			? {
+					saveDictionary: async (dict: Dictionary) => {
+						await properties.setDictionary?.(dict);
+						cachedDictionaries = { ...cachedDictionaries, [dict.id]: dict };
+						renderActiveView(state);
+					},
+				}
+			: {}),
+	});
+}
+
+/** A saved view the grid changed (columns, widths, groups, layout options). */
+function replaceView(state: AppState, next: ListView): void {
+	const idx = state.views.findIndex((v) => v.id === next.id);
+	if (idx === -1) return;
+	state.views[idx] = next;
+	renderActiveView(state);
+	renderViewTabs(state);
+	schedulePersist(state);
+}
+
+/** The grid's checkbox selection, mirrored into the app's (bulk edit, the
+ *  inspector, prev / next). */
+function onGridSelection(state: AppState, ids: string[]): void {
+	const current = state.selection.selectedIds;
+	if (ids.length === current.size && ids.every((id) => current.has(id))) return;
+	if (ids.length === 0 && current.size === 1) return;
+	state.selection = { selectedIds: new Set(ids), anchorId: ids[ids.length - 1] ?? null };
+	renderInspector(state);
+	updateSelectionBar(state);
+}
+
+/** The grid's current record (a row click, the arrow keys): the single
+ *  selection. The inspector follows it but never opens by itself (F-023). */
+function onGridCurrent(state: AppState, id: string | null): void {
+	if (id === null) return;
+	const entity = state.db.entities.find((e) => e.id === id);
+	if (!entity) return;
+	onSelectEntity(state, entity, { shiftKey: false, metaKey: false });
+}
+
 function viewReferencesHost(view: ListView): boolean {
 	const flat = flattenFilter(view.filters);
 	return flat !== null && predicateReferencesHost(flat);
@@ -1344,185 +1426,27 @@ function renderActiveViewInner(state: AppState): void {
 		return;
 	}
 
-	const handleSelect = (entity: EntityRow, modifiers: SelectionModifiers) =>
-		onSelectEntity(state, entity, modifiers);
-	const handleOpen = (entity: EntityRow) => onOpenEntity(state, entity);
-	const handleOpenInspector = (entity: EntityRow) => onOpenInspector(state, entity);
-
 	const selection = selectionBarProps(state);
 
 	// Every active view kind is React now (some still delegate their body
 	// painting to imperative renderers from `render/` via `<DomPaint>`,
 	// but the React tree owns them as first-class components).
 	let reactBody: ReactElement | null = null;
-	// One inline-edit commit shared by every editable view (grid / list / board
-	// / gallery) — a property edit persists the same way regardless of surface.
-	const editProperty = (entity: EntityRow, propertyId: string, value: unknown): void => {
-		// A locked record is read-only — every view's cell commit no-ops (the
-		// lock toggle itself writes through `persistEntityPatch` directly).
-		if (isRecordLocked(entity)) return;
-		void persistEntityPatch(state, entity, { [propertyId]: value });
-	};
 	switch (view.kind) {
-		case ListViewKind.Grid: {
-			reactBody = createElement(GridView, {
-				compiled: compiledView,
-				columns: view.columns,
-				allRows: state.db.entities,
-				layout: view.layoutOptions as GridLayoutOptions,
-				selectedIds: state.selection.selectedIds,
-				pendingTitleEditId: state.pendingTitleEdit,
-				onPendingTitleEditHandled: () => {
-					state.pendingTitleEdit = null;
-				},
-				onSelect: handleSelect,
-				onOpen: handleOpen,
-				onOpenInspector: handleOpenInspector,
-				onReorderColumns: (cols) => {
-					updateViewColumns(state, view.id, cols);
-					renderActiveView(state);
-					schedulePersist(state);
-				},
-				onResizeColumn: (propertyId, width) => {
-					updateViewColumns(state, view.id, patchColumn(view.columns, propertyId, { width }));
-					renderActiveView(state);
-					schedulePersist(state);
-				},
-				onReorderRows: (ids) => updateViewManualOrder(state, view.id, ids),
-				onEdit: editProperty,
-				onSetColumnAggregation: (propertyId, aggregation) => {
-					updateViewColumns(state, view.id, patchColumn(view.columns, propertyId, { aggregation }));
-					renderActiveView(state);
-					schedulePersist(state);
-				},
-			});
+		case ListViewKind.Grid:
+		case ListViewKind.List:
+		case ListViewKind.Gallery:
+		case ListViewKind.Chart:
+			reactBody = databaseGridElement(state, view, compiledView);
 			break;
-		}
-		case ListViewKind.List: {
-			reactBody = createElement(ListViewComponent, {
-				compiled: compiledView,
-				columns: propertyColumns(view.columns),
-				allRows: state.db.entities,
-				layout: view.layoutOptions as ListLayoutOptions,
-				selectedIds: state.selection.selectedIds,
-				onSelect: handleSelect,
-				onOpen: handleOpen,
-				onEdit: editProperty,
-			});
+		case ListViewKind.Board:
+			if (view.groupBy) reactBody = databaseGridElement(state, view, compiledView);
 			break;
-		}
-		case ListViewKind.Gallery: {
-			reactBody = createElement(GalleryView, {
-				compiled: compiledView,
-				columns: propertyColumns(view.columns),
-				allRows: state.db.entities,
-				layout: view.layoutOptions as GalleryLayoutOptions,
-				coverProperty: view.coverProperty,
-				subtitleProperty: view.cardSubtitleProperty,
-				selectedIds: state.selection.selectedIds,
-				onSelect: handleSelect,
-				onOpen: handleOpen,
-				onEdit: editProperty,
-			});
+		case ListViewKind.Calendar:
+		case ListViewKind.Timeline:
+			if ((view.layoutOptions as CalendarLayoutOptions | TimelineLayoutOptions).primaryDateProperty)
+				reactBody = databaseGridElement(state, view, compiledView);
 			break;
-		}
-		case ListViewKind.Board: {
-			if (!view.groupBy) break;
-			const groupBy = view.groupBy;
-			const boardLayout = view.layoutOptions as BoardLayoutOptions;
-			const swimlaneBy = boardLayout.swimlaneBy ?? null;
-			reactBody = createElement(BoardView, {
-				compiled: compiledView,
-				columns: propertyColumns(view.columns),
-				allRows: state.db.entities,
-				layout: boardLayout,
-				groupBy,
-				...(swimlaneBy
-					? {
-							lanes: buildSwimlanes(
-								compiledView.rows,
-								swimlaneBy,
-								groupLabelResolver(state),
-								groupOrderResolver(state),
-							),
-							onMoveToCell: (entity: EntityRow, key: string | null, laneKey: string | null) =>
-								onMoveToCell(state, view, entity, key, laneKey),
-						}
-					: {}),
-				onToggleGroupCollapsed: (key: string) =>
-					patchBoardLayout(state, view, {
-						collapsedGroups: toggleCollapsed(boardLayout.collapsedGroups, key),
-					}),
-				onToggleLaneCollapsed: (key: string) =>
-					patchBoardLayout(state, view, {
-						collapsedLanes: toggleCollapsed(boardLayout.collapsedLanes, key),
-					}),
-				subtitleProperty: view.cardSubtitleProperty,
-				selectedIds: state.selection.selectedIds,
-				onSelect: handleSelect,
-				onOpen: handleOpen,
-				onMoveToGroup: (entity, key) => onMoveToGroup(state, view, entity, key),
-				onReorderGroups: (order) => reorderBoardColumns(state, view, order),
-				onDropObject: (key, payload) => {
-					void onDropObjectToGroup(state, view, groupBy.propertyId, key, payload);
-				},
-				onEdit: editProperty,
-			});
-			break;
-		}
-		case ListViewKind.Calendar: {
-			if (!view.groupBy) break;
-			const groupBy = view.groupBy;
-			reactBody = createElement(CalendarView, {
-				compiled: compiledView,
-				layout: view.layoutOptions as CalendarLayoutOptions,
-				groupBy,
-				cursorMonth: state.calendarCursor,
-				selectedIds: state.selection.selectedIds,
-				onSelect: handleSelect,
-				onOpen: handleOpen,
-				onPrev: () => {
-					state.calendarCursor = shiftCalendar(
-						state.calendarCursor,
-						(view.layoutOptions as CalendarLayoutOptions).range,
-						-1,
-					);
-					renderActiveView(state);
-				},
-				onNext: () => {
-					state.calendarCursor = shiftCalendar(
-						state.calendarCursor,
-						(view.layoutOptions as CalendarLayoutOptions).range,
-						1,
-					);
-					renderActiveView(state);
-				},
-				onToday: () => {
-					state.calendarCursor = Date.now();
-					renderActiveView(state);
-				},
-				onRangeChange: (range) => updateCalendarRange(state, view, range),
-				onMoveToDay: (entity, dayStart) => onMoveToDay(state, view, entity, dayStart),
-			});
-			break;
-		}
-		case ListViewKind.Chart: {
-			reactBody = chartElement(state, view, compiledView);
-			break;
-		}
-		case ListViewKind.Timeline: {
-			reactBody = createElement(TimelineView, {
-				compiled: compiledView,
-				layout: view.layoutOptions as TimelineLayoutOptions,
-				selectedIds: state.selection.selectedIds,
-				onSelect: handleSelect,
-				onOpen: handleOpen,
-				onMoveItem: (entity, newStart, newEnd) => onTimelineMove(state, view, entity, newStart, newEnd),
-				onResizeItem: (entity, newEnd) => onTimelineResize(state, view, entity, newEnd),
-				links: state.db.links,
-			});
-			break;
-		}
 	}
 
 	if (reactBody) {
@@ -1577,21 +1501,6 @@ function getTitleSource(state: AppState): EntityTitleSource {
 		displayTitle: (e) => entityTitle(e as unknown as EntityRow),
 	};
 	return dbTitleSource;
-}
-
-function shiftCalendar(ms: number, range: CalendarRange, delta: number): number {
-	const d = new Date(ms);
-	if (range === CalendarRange.Week) {
-		d.setDate(d.getDate() + 7 * delta);
-		return d.getTime();
-	}
-	if (range === CalendarRange.Year) {
-		d.setFullYear(d.getFullYear() + delta);
-		return d.getTime();
-	}
-	d.setDate(1);
-	d.setMonth(d.getMonth() + delta);
-	return d.getTime();
 }
 
 /** The inspector's read-only lock toggle — the SHARED affordance
@@ -1699,8 +1608,8 @@ function renderInspector(state: AppState): void {
 		return;
 	}
 
-	// Read-only lock — the record's synced `locked` property. The shared
-	// `editProperty` commit no-ops for a locked record, so its cells are
+	// Read-only lock — the record's synced `locked` property. The data
+	// grid refuses every write to a locked record, so its cells are
 	// read-only across every view; here we surface the toggle + freeze rename.
 	const recordLocked = isRecordLocked(entity);
 	if (lockBtn) {
@@ -2097,7 +2006,6 @@ function onSelectEntity(state: AppState, entity: EntityRow, modifiers: Selection
 	// beneath. The panel opens only on a deliberate action — the title cell's
 	// "Open" affordance (onOpenInspector), the header toggle, or double-click.
 	renderInspector(state);
-	repaintSelection(state);
 	updateSelectionBar(state);
 }
 
@@ -2138,10 +2046,7 @@ function stepObject(state: AppState, direction: ObjectNavDirection): void {
 	if (next.mode === ObjectOpenMode.QuickLook) void dispatchQuickLook(entity);
 	if (next.mode === ObjectOpenMode.Open) void dispatchOpenIntent(entity);
 	renderInspector(state);
-	repaintSelection(state);
-	document
-		.querySelector<HTMLElement>(`#stage-body [data-entity-id="${CSS.escape(entity.id)}"]`)
-		?.scrollIntoView?.({ block: "nearest" });
+	renderActiveView(state);
 }
 
 /** Prev / next + "3 of 24" in the inspector header; empty unless exactly one
@@ -2195,7 +2100,6 @@ function onOpenInspector(state: AppState, entity: EntityRow): void {
 	state.chrome.inspectorOpen = true;
 	applyChrome(state);
 	renderInspector(state);
-	repaintSelection(state);
 	updateSelectionBar(state);
 }
 
@@ -2230,17 +2134,6 @@ function orderedVisibleIds(state: AppState): string[] {
 		for (const entity of group.rows) out.push(entity.id);
 	}
 	return out;
-}
-
-function repaintSelection(state: AppState): void {
-	const body = document.getElementById("stage-body");
-	if (!body) return;
-	const rows = body.querySelectorAll<HTMLElement>("[data-entity-id]");
-	for (const row of Array.from(rows)) {
-		if (row.dataset.entityId && state.selection.selectedIds.has(row.dataset.entityId))
-			row.dataset.selected = "true";
-		else delete row.dataset.selected;
-	}
 }
 
 /** The selection bar is part of the React view body; a selection change
@@ -2502,7 +2395,7 @@ function onOpenEntity(state: AppState, entity: EntityRow): void {
 	state.chrome.inspectorOpen = true;
 	applyChrome(state);
 	renderInspector(state);
-	repaintSelection(state);
+	renderActiveView(state);
 }
 
 /**
@@ -2521,7 +2414,9 @@ function bindStageObjectMenu(state: AppState): void {
 	if (!body || body.dataset.objectMenuBound === "true") return;
 	body.dataset.objectMenuBound = "true";
 	body.addEventListener("contextmenu", (event) => {
-		const el = (event.target as HTMLElement | null)?.closest<HTMLElement>("[data-entity-id]");
+		const target = event.target as HTMLElement | null;
+		if (target?.closest(".db-grid")) return;
+		const el = target?.closest<HTMLElement>("[data-entity-id]");
 		const entityId = el?.dataset.entityId;
 		if (!entityId) return;
 		const entity = state.db.entities.find((e) => e.id === entityId);
@@ -2570,6 +2465,12 @@ function openRowObjectMenu(
 	entity: EntityRow,
 	point: { x: number; y: number },
 ): void {
+	void openObjectMenu(point, rowObjectMenuOptions(state, entity));
+}
+
+/** The shared object menu for one row: Open / Pin / … from the SDK, plus the
+ *  Database's own Rename, membership, move-to-column and save-as-template. */
+function rowObjectMenuOptions(state: AppState, entity: EntityRow): OpenObjectMenuOptions {
 	// 9.12.5 — member-override affordance on the row menu (
 	// database/10 §Removing an entity from a List): a user list's row
 	// offers "Hide from list" when the source matches it (→ exclude) or
@@ -2634,7 +2535,7 @@ function openRowObjectMenu(
 	];
 	const runtime = getRuntime();
 	const collectionsService = runtime?.services?.entities;
-	void openObjectMenu(point, {
+	return {
 		target: { entityId: entity.id, entityType: entity.type },
 		runtime,
 		labels: {
@@ -2659,7 +2560,7 @@ function openRowObjectMenu(
 				}
 			: {}),
 		...(extraItems.length > 0 ? { extraItems } : {}),
-	});
+	};
 }
 
 /** Open the grid title editor on a row, from the row menu (F-216). Same
@@ -3075,15 +2976,22 @@ async function onDropObjectToGroup(
 	const groupValue = groupKey ?? "";
 	const now = Date.now();
 	const added: string[] = [];
-	for (const item of payload.items) {
+	const { writable, lockedSkipped } = lockedDropFilter(
+		payload.items.map((item) => item.entityId),
+		state.db.entities,
+	);
+	for (const entityId of writable) {
 		try {
-			await update(item.entityId, { [propertyId]: groupValue });
+			await update(entityId, { [propertyId]: groupValue });
 		} catch {
 			continue; // a write the target can't make (fail-closed cap) — skip it
 		}
-		added.push(item.entityId);
+		added.push(entityId);
 	}
-	if (added.length === 0) return;
+	if (added.length === 0) {
+		if (lockedSkipped > 0) flashStatus(lockedSuffix(lockedSkipped).trim(), "warn");
+		return;
+	}
 	if (list) {
 		// Re-grouped already; the pin half is re-gated against the live lock,
 		// since the updates above awaited.
@@ -3105,69 +3013,12 @@ async function onDropObjectToGroup(
 	renderActiveView(state);
 	renderInspector(state);
 	flashStatus(
-		groupKey === null
+		(groupKey === null
 			? t("brainstorm.database.status.addedToColumn")
-			: t("brainstorm.database.status.addedToGroup", { group: groupKey }),
+			: t("brainstorm.database.status.addedToGroup", { group: groupKey })) +
+			lockedSuffix(lockedSkipped),
 		"ready",
 	);
-}
-
-function onMoveToDay(state: AppState, view: ListView, entity: EntityRow, dayStart: number): void {
-	// The calendar buckets by `layoutOptions.primaryDateProperty` (the date
-	// axis), NOT `groupBy` (that's only the colour fallback). Writing
-	// groupBy here clobbered `statusKey` with a timestamp and the pill
-	// never moved — i.e. drag looked broken.
-	const dateProp = (view.layoutOptions as CalendarLayoutOptions)?.primaryDateProperty;
-	if (!dateProp || isRecordLocked(entity)) return;
-	void persistEntityPatch(state, entity, { [dateProp]: dayStart });
-	flashStatus(t("brainstorm.database.status.movedToDate", { date: formatDate(dayStart) }), "ready");
-}
-
-/** 9.12.10 — timeline bar drag-to-move: writes the whole-day-shifted
- *  dates back to the entity's primary (and, for spans, end) date
- *  properties — the horizontal analogue of the calendar's `onMoveToDay`. */
-function onTimelineMove(
-	state: AppState,
-	view: ListView,
-	entity: EntityRow,
-	newStartMs: number,
-	newEndMs: number | null,
-): void {
-	const layout = view.layoutOptions as TimelineLayoutOptions;
-	if (!layout?.primaryDateProperty || isRecordLocked(entity)) return;
-	void persistEntityPatch(state, entity, {
-		[layout.primaryDateProperty]: newStartMs,
-		...(newEndMs !== null && layout.endDateProperty ? { [layout.endDateProperty]: newEndMs } : {}),
-	});
-	flashStatus(`Moved to ${formatDate(newStartMs)}`, "ready");
-}
-
-/** 9.12.10 — timeline edge drag-to-resize: writes the resized span end
- *  (already clamped ≥ start by the drag math). */
-function onTimelineResize(
-	state: AppState,
-	view: ListView,
-	entity: EntityRow,
-	newEndMs: number,
-): void {
-	const layout = view.layoutOptions as TimelineLayoutOptions;
-	if (!layout?.endDateProperty || isRecordLocked(entity)) return;
-	void persistEntityPatch(state, entity, { [layout.endDateProperty]: newEndMs });
-	flashStatus(`Resized to end ${formatDate(newEndMs)}`, "ready");
-}
-
-function updateCalendarRange(state: AppState, view: ListView, range: CalendarRange): void {
-	const next: CalendarLayoutOptions = {
-		...(view.layoutOptions as CalendarLayoutOptions),
-		range,
-	};
-	updateViewLayout(state, view.id, next);
-	renderActiveView(state);
-	schedulePersist(state);
-}
-
-function reorderBoardColumns(state: AppState, view: ListView, orderedKeys: string[]): void {
-	patchBoardLayout(state, view, { groupOrder: orderedKeys });
 }
 
 function patchBoardLayout(
@@ -3179,23 +3030,6 @@ function patchBoardLayout(
 	updateViewLayout(state, view.id, next);
 	renderActiveView(state);
 	schedulePersist(state);
-}
-
-/** A card dropped into a swimlane cell (9.12.28): the column AND the lane
- *  property land in one entity write. */
-function onMoveToCell(
-	state: AppState,
-	view: ListView,
-	entity: EntityRow,
-	groupKey: string | null,
-	laneKey: string | null,
-): void {
-	if (!view.groupBy || isRecordLocked(entity)) return;
-	const swimlaneBy = (view.layoutOptions as BoardLayoutOptions).swimlaneBy;
-	const patch = cellMovePatch(entity, view.groupBy.propertyId, groupKey, swimlaneBy, laneKey);
-	if (Object.keys(patch).length === 0) return;
-	void persistEntityPatch(state, entity, patch);
-	flashStatus(t("brainstorm.database.status.movedCard"), "ready");
 }
 
 /** "Collapse all" / "Expand all" on a board: every lane on a laned board,
@@ -4421,7 +4255,7 @@ function openInspectorFromHeader(state: AppState): void {
 	state.chrome.inspectorOpen = opening;
 	applyChrome(state);
 	renderInspector(state);
-	repaintSelection(state);
+	renderActiveView(state);
 	schedulePersist(state);
 }
 
@@ -5263,7 +5097,6 @@ function bindStageKeyboard(state: AppState): void {
 		state.selection = clearSelection();
 		state.chrome.inspectorOpen = false;
 		applyChrome(state);
-		repaintSelection(state);
 		updateSelectionBar(state);
 		renderInspector(state);
 	});
@@ -5371,7 +5204,6 @@ function selectAllVisible(state: AppState): void {
 	state.chrome.inspectorOpen = true;
 	applyChrome(state);
 	renderInspector(state);
-	repaintSelection(state);
 	updateSelectionBar(state);
 }
 
@@ -5591,11 +5423,6 @@ function announceRuntime(state: AppState): void {
 			// chips from the real dictionaries (not the demo fallback).
 			await loadVaultProperties(state);
 			await loadVaultEntities(state);
-			// Subscribe to vault-entities staleness signals so the list
-			// reflects new notes / mentions without a manual refresh.
-			// Mirrors the Graph app's wiring; both apps share the same
-			// `app:vault-entities-changed` channel through the preload.
-			subscribeVaultEntitiesUpdates(state);
 			subscribeVaultPropertiesUpdates(state);
 		})();
 	});
@@ -5609,20 +5436,6 @@ function announceRuntime(state: AppState): void {
 		if (verb !== IntentVerb.Open) return;
 		const entityId = typeof payload?.entityId === "string" ? payload.entityId : null;
 		if (entityId) applyOpenEntitySelection(state, entityId);
-	});
-}
-
-function subscribeVaultEntitiesUpdates(state: AppState): void {
-	const runtime = getRuntime();
-	const onChange = runtime?.services?.vaultEntities?.onChange;
-	if (!onChange) return;
-	// B6.3 fans a stale signal on *every* note/task write in *any* app.
-	// Debounce (trailing, mirrors `schedulePersist`'s 400 ms) so a burst
-	// of cross-app writes coalesces into one rebuild instead of tearing
-	// down the stage per keystroke; `loadVaultEntities` additionally
-	// short-circuits when the snapshot signature is unchanged.
-	onChange.call(runtime?.services?.vaultEntities, () => {
-		scheduleVaultReload(state);
 	});
 }
 
@@ -5966,18 +5779,10 @@ function subscribeVaultPropertiesUpdates(state: AppState): void {
 	});
 }
 
-function scheduleVaultReload(state: AppState): void {
-	if (vaultReloadTimer) clearTimeout(vaultReloadTimer);
-	vaultReloadTimer = setTimeout(() => {
-		vaultReloadTimer = null;
-		void loadVaultEntities(state);
-	}, 250);
-}
-
 /** Cheap O(E+L) fingerprint of a vault snapshot — counts + freshest
  *  timestamps + distinct-type count. Equal signature ⇒ nothing the
- *  Database renders changed, so the rebuild (full nav + stage
- *  `replaceChildren`) is skipped. Catches the common "a sibling app
+ *  Database renders changed, so the store keeps its snapshot and the
+ *  rebuild is skipped. Catches the common "a sibling app
  *  wrote, but not a type/row/timestamp we surface" fan-out. */
 function snapshotSignature(snapshot: VaultSnapshot): string {
 	let maxUpdated = 0;
@@ -6001,25 +5806,46 @@ function isVaultDerivedViewId(id: string): boolean {
 	return id.startsWith("view_vault_");
 }
 
+/** The live vault snapshot, on the shared query store: it debounces the
+ *  coarse `vaultEntities.onChange` signal, drops a superseded `list()`, and
+ *  skips a reload whose signature is unchanged. Created on first use, with
+ *  the one listener that lays the snapshot onto the app. */
+function vaultEntitiesStore(state: AppState): QueryStore<VaultSnapshot | null> | null {
+	if (vaultStore) return vaultStore;
+	const service = getRuntime()?.services?.vaultEntities;
+	if (!service) return null;
+	vaultStore = createQueryStore<VaultSnapshot | null>({
+		initial: null,
+		load: () => service.list(),
+		subscribe: (onInvalidate) => {
+			const sub = service.onChange?.call(service, onInvalidate);
+			return () => sub?.unsubscribe();
+		},
+		equals: (a, b) => (a && b ? snapshotSignature(a) === snapshotSignature(b) : a === b),
+		onError: (error) => {
+			const message = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+			console.warn("[database] vaultEntities.list failed:", error);
+			setStatus(t("brainstorm.database.status.vaultLoadFailed", { message }), "warn");
+		},
+	});
+	const store = vaultStore;
+	store.subscribe(() => {
+		const snapshot = store.getSnapshot();
+		if (!snapshot) return;
+		applyVaultSnapshot(state, snapshot);
+		void refreshSourceIds(state);
+	});
+	return store;
+}
+
+/** Re-read the vault now (after a local write that must show at once). */
 async function loadVaultEntities(state: AppState): Promise<void> {
-	const runtime = getRuntime();
-	const service = runtime?.services?.vaultEntities;
-	if (!service) {
+	const store = vaultEntitiesStore(state);
+	if (!store) {
 		setStatus(t("brainstorm.database.status.noVaultConnected"), "warn");
 		return;
 	}
-	try {
-		const snapshot = await service.list();
-		const sig = snapshotSignature(snapshot);
-		if (sig === lastVaultSignature) return; // nothing we render changed
-		lastVaultSignature = sig;
-		applyVaultSnapshot(state, snapshot);
-		void refreshSourceIds(state);
-	} catch (error) {
-		const message = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
-		console.warn("[database] vaultEntities.list failed:", error);
-		setStatus(t("brainstorm.database.status.vaultLoadFailed", { message }), "warn");
-	}
+	await store.refresh();
 }
 
 /** Swap the app onto real vault data: derive `byType` Lists from the

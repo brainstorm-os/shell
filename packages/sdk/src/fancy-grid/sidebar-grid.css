@@ -1,0 +1,89 @@
+/**
+ * `@brainstorm-os/sdk/fancy-grid/sidebar-grid.css` — the face of
+ * `<SidebarGrid>`: rows read as sidebar items (rounded, hover and open
+ * backgrounds, no rules between them) and section headings as quiet small
+ * caps, the look the Notes, Contacts and Books sidebars had before the grid.
+ * Brings the package stylesheet and the theme bridge with it.
+ */
+
+@import "./fancy-grid.css";
+
+.bs-sidebar-grid {
+	--fg-bg: transparent;
+	--fg-group-bg: transparent;
+	flex: 1;
+	min-height: 0;
+}
+
+.bs-sidebar-grid .fg-scroller {
+	padding: var(--space-1) var(--space-2) var(--space-5);
+}
+
+.bs-sidebar-grid .fg-body > .fg-row {
+	border-bottom: 0;
+}
+
+.bs-sidebar-grid .fg-list-row.fg-card {
+	padding: 0;
+	gap: 0;
+	background: transparent;
+}
+
+.bs-sidebar-grid .fg-card-content {
+	display: flex;
+	min-width: 0;
+}
+
+.bs-sidebar-grid__row {
+	flex: 1;
+	min-width: 0;
+	min-height: 34px;
+	border: var(--border-width) solid transparent;
+	border-radius: var(--radius-md);
+	color: var(--text);
+	cursor: pointer;
+}
+
+.bs-sidebar-grid__content {
+	display: flex;
+	flex: 1;
+	align-items: center;
+	min-width: 0;
+}
+
+.bs-sidebar-grid .fg-list-row:hover .bs-sidebar-grid__row {
+	background: var(--hover);
+}
+
+.bs-sidebar-grid .fg-list-row[data-current] .bs-sidebar-grid__row {
+	background: var(--accent-soft);
+	border-color: color-mix(in srgb, var(--accent) 28%, transparent);
+}
+
+.bs-sidebar-grid .fg-grid:focus-visible .fg-list-row[data-active] .bs-sidebar-grid__row {
+	outline: 2px solid var(--accent);
+	outline-offset: -2px;
+}
+
+.bs-sidebar-grid .fg-group {
+	align-items: flex-end;
+}
+
+.bs-sidebar-grid .fg-group-toggle {
+	gap: var(--space-1);
+	height: auto;
+	padding: 0 var(--space-2) var(--space-1);
+	color: var(--text-faint);
+	font-size: var(--text-size-xs);
+	font-weight: var(--text-weight-medium);
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+}
+
+.bs-sidebar-grid .fg-group-count {
+	font-variant-numeric: tabular-nums;
+}
+
+.bs-sidebar-grid .fg-empty {
+	padding: var(--space-5) var(--space-4);
+}

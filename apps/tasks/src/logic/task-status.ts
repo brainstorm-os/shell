@@ -38,6 +38,12 @@ export function isClosed(task: Pick<Task, "completedAt" | "statusKey">): boolean
 	return completionStateOf(task) !== CompletionState.Open;
 }
 
+/** Whether a manual reorder may move the task: open and not locked. A lock
+ *  holds against a drag in a list the same as on the board. */
+export function isReorderable(task: Pick<Task, "completedAt" | "statusKey" | "locked">): boolean {
+	return !isClosed(task) && !task.locked;
+}
+
 /** When a closed task was closed — its completion stamp, or (won't do has
  *  none) its last write. The sort key that sinks closed rows newest-first. */
 export function closedAt(task: Pick<Task, "completedAt" | "updatedAt">): number {

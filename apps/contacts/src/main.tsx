@@ -4,7 +4,7 @@ import "@brainstorm-os/sdk/empty-state.css";
 import "@brainstorm-os/editor/editor.css";
 import "@brainstorm-os/editor/editor-theme.css";
 import { AppErrorBoundary } from "@brainstorm-os/sdk/error-boundary";
-import { mountMenuHost } from "@brainstorm-os/sdk/menus";
+import { BrainstormMenuProvider, mountMenuHost } from "@brainstorm-os/sdk/menus";
 import { getWidgetLaunch } from "@brainstorm-os/sdk/widget";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
@@ -12,10 +12,6 @@ import { ContactsApp } from "./app";
 import { ContactsI18nProvider } from "./i18n-provider";
 import "./styles.css";
 import { ContactsWidget } from "./widget";
-
-// One shared fancy-menus host per app — every menu (object ⋯, anchored
-// overflow, row right-click) renders through it.
-mountMenuHost();
 
 initAnalytics();
 
@@ -26,6 +22,7 @@ if (!root) throw new Error("Contacts: #root not found in index.html");
 // widget. Mount the compact glance list instead of the full Contacts app.
 const widgetLaunch = getWidgetLaunch();
 if (widgetLaunch) {
+	mountMenuHost();
 	createRoot(root).render(
 		<StrictMode>
 			<AppErrorBoundary appName="contacts">
@@ -44,11 +41,16 @@ if (widgetLaunch) {
 	// makes dev match the shipped app. Same fix + rationale as
 	// `apps/notes/src/main.tsx` / Tasks' inspector-editor mount. The widget
 	// branch above keeps StrictMode — it mounts no editor.
+	//
+	// The menu provider wraps the tree (not `mountMenuHost`'s separate root):
+	// the sidebar grid registers its menus through the provider's context.
 	createRoot(root).render(
 		<AppErrorBoundary appName="contacts">
-			<ContactsI18nProvider>
-				<ContactsApp />
-			</ContactsI18nProvider>
+			<BrainstormMenuProvider>
+				<ContactsI18nProvider>
+					<ContactsApp />
+				</ContactsI18nProvider>
+			</BrainstormMenuProvider>
 		</AppErrorBoundary>,
 	);
 }

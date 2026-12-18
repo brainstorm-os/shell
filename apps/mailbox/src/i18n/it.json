@@ -72,7 +72,6 @@
   "list.empty.title": "Nessun messaggio",
   "list.empty.blurb": "La posta di questa cartella apparirà qui una volta sincronizzata.",
   "list.empty.errorBlurb": "L'ultima sincronizzazione è fallita — correggi la connessione dell'account, poi sincronizza di nuovo.",
-  "list.older.reveal": "Mostra messaggi più vecchi",
   "list.older.load": "Carica posta più vecchia",
   "list.older.loading": "Caricamento della posta più vecchia…",
   "list.older.done": "Tutta la posta caricata",

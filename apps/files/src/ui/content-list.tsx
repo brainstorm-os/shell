@@ -1,19 +1,38 @@
 /**
- * The folder-contents list — 9.8.3 virtualisation via
- * `@tanstack/react-virtual`, 9.8.6 inline rename, per-row object menu
- * via the shared `<ObjectMenuTrigger>` (Open → Pin/Unpin → Duplicate →
- * Remove), drag-and-drop move.
+ * The folder-contents list, drawn by `@react-fancy-grid/core` (Grid-5): List
+ * mode is the grid's list layout, the tile modes (Icon list, Grid, Gallery)
+ * its gallery layout; both draw every record as the Files row below
+ * (`views.list.render` / `views.cards.render`) — 9.8.6 inline rename, the
+ * per-row object menu via the shared `<ObjectMenuTrigger>`, the DND-4/5
+ * grips.
  *
- * List mode = one-lane vertical virtualisation. Grid/Gallery = lane-based
- * grid virtualisation: column count is derived from container width via
- * ResizeObserver, and each item is absolutely positioned at
- * `(lane * tileWidth, row * tileHeight)` so only the tiles in view are
- * mounted even for very large folders.
+ * The Files store owns selection; the grid's current record follows its
+ * anchor, so arrows / a click move both. Enter opens, as a double-click
+ * does. Rows drag out natively through the grid (BS-7,
+ * `lifecycle.onRecordDragStart`) and onto folders (`onRecordDrop`); files
+ * from the OS drop on the content area's upload zone around it.
  */
 
 import { DragPayloadKind } from "@brainstorm-os/sdk-types";
-import { Orientation, useCompositeKeyboard } from "@brainstorm-os/sdk/a11y";
+import { CompositeHost, CompositeKey, Orientation, pickKeymap } from "@brainstorm-os/sdk/a11y";
 import { EmptyState } from "@brainstorm-os/sdk/empty-state";
+import {
+	CardSize,
+	GalleryView,
+	GridMenu,
+	GridView,
+	ListView,
+	PropertyKind,
+	type PropertySpec,
+	RowOpenTrigger,
+	SourceKind,
+	ViewKind,
+	createFancyGrid,
+	defineGrid,
+	useFancyGridLocale,
+	useRecordStore,
+	withBrainstormGrid,
+} from "@brainstorm-os/sdk/fancy-grid";
 import { Icon, IconName } from "@brainstorm-os/sdk/icon";
 import {
 	DropSemantic,
@@ -23,9 +42,10 @@ import {
 } from "@brainstorm-os/sdk/object-dnd";
 import { ObjectMenuTrigger } from "@brainstorm-os/sdk/object-menu";
 import { useOsFileDrop } from "@brainstorm-os/sdk/os-file-drop";
-import { useVirtualizer } from "@tanstack/react-virtual";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { matchesChord } from "@brainstorm-os/sdk/shortcut";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { t } from "../i18n";
+import { useFilesT } from "../i18n-hooks";
 import { dragItemsForEntry } from "../logic/drag-items";
 import { hasActiveFilters } from "../logic/filters";
 import {
@@ -37,6 +57,7 @@ import {
 import { RenameStatus } from "../logic/rename";
 import { initialSelectionRange } from "../logic/rename";
 import { SelectionModifier } from "../logic/selection";
+import { CONTENT_LIST_OPEN_CHORD } from "../shortcuts";
 import type { FilesStore } from "../store/use-files-store";
 import { type Entity, FILE_TYPE, FOLDER_TYPE, readName } from "../types/entity";
 import type { BrainstormRuntime } from "../types/runtime";
@@ -71,99 +92,65 @@ function applyDragImage(dataTransfer: DataTransfer, label: string, count: number
 	requestAnimationFrame(() => ghost.remove());
 }
 
-const ROW_HEIGHT = 36;
-/** IconList is a one-lane list like List, but a taller row carrying a larger
- *  leading glyph (the Finder "as Icons in a list" density). */
-const ICON_LIST_ROW_HEIGHT = 48;
-const ICON_LIST_ICON_SIZE = 28;
+/** List-mode row pitch: the painted row is 1px shorter (styles.css) so
+ *  adjacent selected / hovered rows keep a gutter. */
+const LIST_ROW_HEIGHT = 36;
 const LIST_ICON_SIZE = 18;
-const GROUP_HEADER_HEIGHT = 32;
-const GRID_GAP = 12;
-const GALLERY_GAP = 16;
-const ICON_LIST_GAP = 4;
-const GRID_PADDING = 16;
-const GALLERY_PADDING = 20;
-const ICON_LIST_PADDING = 8;
 
-/** Tile geometry per size preset (9.8.11) — min width drives the column
- *  count, height + icon scale with it so density changes feel uniform. */
+/** Tile geometry per size preset (9.8.11) — min width drives how many tiles
+ *  share a row, height + icon scale with it so density changes feel uniform. */
 type TileMetrics = { minWidth: number; height: number; icon: number };
-const GRID_METRICS: Record<TileSize, TileMetrics> = {
+type TileMetricsBySize = Record<TileSize, TileMetrics>;
+const GRID_METRICS: TileMetricsBySize = {
 	[TileSize.Small]: { minWidth: 96, height: 108, icon: 32 },
 	[TileSize.Medium]: { minWidth: 120, height: 132, icon: 40 },
 	[TileSize.Large]: { minWidth: 152, height: 164, icon: 52 },
 };
-const GALLERY_METRICS: Record<TileSize, TileMetrics> = {
+const GALLERY_METRICS: TileMetricsBySize = {
 	[TileSize.Small]: { minWidth: 144, height: 168, icon: 48 },
 	[TileSize.Medium]: { minWidth: 180, height: 204, icon: 64 },
 	[TileSize.Large]: { minWidth: 228, height: 256, icon: 84 },
 };
-/** Icon-list (9.8.10): compact horizontal rows that wrap into columns —
- *  Finder's high-density browse mode. Same lane-based virtualisation as
- *  Grid/Gallery; the tile IS a row, so heights stay list-like. */
-const ICON_LIST_METRICS: Record<TileSize, TileMetrics> = {
-	[TileSize.Small]: { minWidth: 160, height: 28, icon: 15 },
-	[TileSize.Medium]: { minWidth: 200, height: 32, icon: 17 },
-	[TileSize.Large]: { minWidth: 248, height: 40, icon: 20 },
+/** Icon-list (9.8.10): Finder's "as Icons in a list" density — rows with a
+ *  larger leading glyph that wrap into columns. Only the column width scales
+ *  with the size preset; the row keeps its height and glyph. */
+const ICON_LIST_METRICS: TileMetricsBySize = {
+	[TileSize.Small]: { minWidth: 160, height: 48, icon: 28 },
+	[TileSize.Medium]: { minWidth: 200, height: 48, icon: 28 },
+	[TileSize.Large]: { minWidth: 248, height: 48, icon: 28 },
 };
 
-function tileMetrics(mode: ViewMode, tileSize: TileSize): TileMetrics | null {
-	if (mode === ViewMode.Gallery) return GALLERY_METRICS[tileSize];
-	if (mode === ViewMode.Grid) return GRID_METRICS[tileSize];
-	if (mode === ViewMode.IconList) return ICON_LIST_METRICS[tileSize];
+/** The tile modes draw through the grid's gallery layout; List alone is a
+ *  one-lane list. */
+function tileMetricsFor(mode: ViewMode): TileMetricsBySize | null {
+	if (mode === ViewMode.Gallery) return GALLERY_METRICS;
+	if (mode === ViewMode.Grid) return GRID_METRICS;
+	if (mode === ViewMode.IconList) return ICON_LIST_METRICS;
 	return null;
 }
 
-type VirtualEntry =
-	| { header: { key: string; label: string } }
-	| { entity: Entity; rowIndex: number };
+function iconSizeFor(mode: ViewMode, tileSize: TileSize): number {
+	return tileMetricsFor(mode)?.[tileSize].icon ?? LIST_ICON_SIZE;
+}
 
-type GridGeometry = {
-	columns: number;
-	tileWidth: number;
-	tileHeight: number;
-	gap: number;
-	padding: number;
+const CARD_SIZE: Record<TileSize, CardSize> = {
+	[TileSize.Small]: CardSize.Small,
+	[TileSize.Medium]: CardSize.Medium,
+	[TileSize.Large]: CardSize.Large,
 };
 
-function isGridMode(mode: ViewMode): boolean {
-	return mode === ViewMode.Grid || mode === ViewMode.Gallery || mode === ViewMode.IconList;
-}
+const FancyGrid = createFancyGrid({
+	layouts: {
+		[ViewKind.Grid]: GridView,
+		[ViewKind.List]: ListView,
+		[ViewKind.Gallery]: GalleryView,
+	},
+});
 
-function rowHeightFor(mode: ViewMode, tileSize: TileSize): number {
-	if (mode === ViewMode.IconList) return ICON_LIST_ROW_HEIGHT;
-	return tileMetrics(mode, tileSize)?.height ?? ROW_HEIGHT;
-}
-
-function iconSizeFor(mode: ViewMode, tileSize: TileSize): number {
-	if (mode === ViewMode.IconList) return ICON_LIST_ICON_SIZE;
-	return tileMetrics(mode, tileSize)?.icon ?? LIST_ICON_SIZE;
-}
-
-function geometryFor(mode: ViewMode, containerWidth: number, tileSize: TileSize): GridGeometry {
-	if (!isGridMode(mode) || containerWidth <= 0) {
-		return {
-			columns: 1,
-			tileWidth: 0,
-			tileHeight: rowHeightFor(mode, tileSize),
-			gap: 0,
-			padding: 0,
-		};
-	}
-	const minWidth = tileMetrics(mode, tileSize)?.minWidth ?? 120;
-	const gap =
-		mode === ViewMode.Gallery ? GALLERY_GAP : mode === ViewMode.IconList ? ICON_LIST_GAP : GRID_GAP;
-	const padding =
-		mode === ViewMode.Gallery
-			? GALLERY_PADDING
-			: mode === ViewMode.IconList
-				? ICON_LIST_PADDING
-				: GRID_PADDING;
-	const usable = Math.max(0, containerWidth - padding * 2);
-	const columns = Math.max(1, Math.floor((usable + gap) / (minWidth + gap)));
-	const tileWidth = (usable - (columns - 1) * gap) / columns;
-	return { columns, tileWidth, tileHeight: rowHeightFor(mode, tileSize), gap, padding };
-}
+const NAME_KEY = "name";
+const SECTION_KEY = "section";
+const VIEW_ID = "contents";
+const TILE_KEYMAP = pickKeymap(Orientation.Grid, CompositeHost.Listbox);
 
 /** DND-5 (scope D) — read a stored file's decrypted bytes back through the asset
  *  protocol (the same source thumbnails use). PREFETCHED on pointerdown so the
@@ -203,20 +190,66 @@ export type ContentListProps = {
 	onSaveToDisk: ((entity: Entity) => void) | undefined;
 };
 
-export function ContentList({
-	store,
-	runtime,
-	onOpen,
-	onCollision,
-	onCycle,
-	onEditIcon,
-	onEditCover,
-	onMoveTo,
-	onSaveToDisk,
-}: ContentListProps) {
-	const rows = store.visibleRows;
+/** Section membership for the grouped list: the grid groups by a
+ *  `section` property whose value is the store's section key, labelled and
+ *  ordered as the store computed them. */
+type Sections = {
+	keyOf: ReadonlyMap<string, string>;
+	labelOf: ReadonlyMap<string, string>;
+	orderOf: ReadonlyMap<string, number>;
+};
+
+function sectionsFor(store: FilesStore): Sections | null {
+	const sections = store.visibleSections;
+	if (!sections) return null;
+	const keyOf = new Map<string, string>();
+	const labelOf = new Map<string, string>();
+	const orderOf = new Map<string, number>();
+	sections.forEach((section, index) => {
+		labelOf.set(section.key, section.label);
+		orderOf.set(section.key, index);
+		for (let i = 0; i < section.count; i += 1) {
+			const entity = store.visibleRows[section.startIndex + i];
+			if (entity) keyOf.set(entity.id, section.key);
+		}
+	});
+	return { keyOf, labelOf, orderOf };
+}
+
+function sectionsSignature(store: FilesStore): string {
+	return (
+		store.visibleSections
+			?.map((section) => `${section.key}\u0000${section.label}\u0000${section.count}`)
+			.join("\u0001") ?? ""
+	);
+}
+
+/** The previous array while every element is the same object: the store
+ *  rebuilds `visibleRows` on each render when grouped, and a new array would
+ *  make the grid re-query an unchanged folder. */
+function useStableRows(rows: Entity[]): Entity[] {
+	const previous = useRef(rows);
+	const prior = previous.current;
+	if (prior !== rows && (prior.length !== rows.length || rows.some((row, i) => row !== prior[i]))) {
+		previous.current = rows;
+	}
+	return previous.current;
+}
+
+const entityId = (entity: Entity): string => entity.id;
+
+export function ContentList(props: ContentListProps) {
+	const { store, onOpen } = props;
 	const mode = store.viewMode;
-	const isGrid = isGridMode(mode);
+	const tiles = tileMetricsFor(mode);
+	const tile = tiles?.[store.tileSize] ?? null;
+	const rows = useStableRows(store.visibleRows);
+	const tr = useFilesT();
+	const locale = useFancyGridLocale();
+	/** Alt held over an intra-app drop = copy (membership-add), else move. */
+	const copyDrop = useRef(false);
+	const latest = useRef(props);
+	latest.current = props;
 
 	const iconTrack = useMemo(
 		() => listIconTrack(iconSizeFor(mode, store.tileSize)),
@@ -231,290 +264,334 @@ export function ContentList({
 		ignoreTypes: [DND_MIME],
 	});
 
-	// Group-by section headers (9.8.11) — injected as their own virtual rows
-	// in List mode. Grid/Gallery render group-ORDERED tiles without header
-	// rows (headers would break the lane geometry; the ordering still
-	// clusters each group together).
-	const sections = isGrid ? null : store.visibleSections;
-	const items: VirtualEntry[] = useMemo(() => {
-		if (!sections) return rows.map((entity, rowIndex) => ({ entity, rowIndex }));
-		const out: VirtualEntry[] = [];
-		for (const section of sections) {
-			out.push({ header: { key: section.key, label: section.label } });
-			for (let i = 0; i < section.count; i += 1) {
-				const rowIndex = section.startIndex + i;
-				const entity = rows[rowIndex];
-				if (entity) out.push({ entity, rowIndex });
-			}
-		}
-		return out;
-	}, [rows, sections]);
-	// Flat-row index → virtual index, for keyboard scroll-into-view.
-	const virtualIndexOfRow = useMemo(() => {
-		const map = new Array<number>(rows.length);
-		items.forEach((item, virtualIndex) => {
-			if ("entity" in item) map[item.rowIndex] = virtualIndex;
-		});
-		return map;
-	}, [items, rows.length]);
+	// Sections are a List-mode layout; tile modes flow as one run.
+	const signature = tiles ? "" : sectionsSignature(store);
+	const grouped = signature !== "";
+	// biome-ignore lint/correctness/useExhaustiveDependencies: `signature` + `rows` are the section content; `store` is a new object every render
+	const sections = useMemo(() => (grouped ? sectionsFor(store) : null), [signature, rows]);
 
-	const [containerWidth, setContainerWidth] = useState(0);
-	const [scrollEl, setScrollEl] = useState<HTMLDivElement | null>(null);
-	// Callback ref instead of useRef + mount-only useLayoutEffect: the
-	// empty-state branch below short-circuits the render, so .content-list
-	// only mounts AFTER rows.length > 0. A `useLayoutEffect([])` runs once
-	// during the empty-state render with a null ref and never re-attaches
-	// the ResizeObserver — containerWidth stays 0, geometryFor takes its
-	// columns=1/tileWidth=0 early-return branch, and the grid collapses
-	// into a single vertical lane. A callback ref fires on every mount
-	// transition so the observer attaches the moment the scroll container
-	// exists.
-	const scrollRef = useCallback((el: HTMLDivElement | null) => {
-		setScrollEl(el);
-	}, []);
-
-	useLayoutEffect(() => {
-		if (!scrollEl) {
-			setContainerWidth(0);
-			return;
-		}
-		setContainerWidth(scrollEl.clientWidth);
-		const ro = new ResizeObserver((entries) => {
-			const entry = entries[0];
-			if (entry) setContainerWidth(entry.contentRect.width);
-		});
-		ro.observe(scrollEl);
-		return () => ro.disconnect();
-	}, [scrollEl]);
-
-	const geometry = useMemo(
-		() => geometryFor(mode, containerWidth, store.tileSize),
-		[mode, containerWidth, store.tileSize],
-	);
-	const { columns, tileWidth, tileHeight, gap, padding } = geometry;
-	const laneSpan = tileHeight + gap;
-
-	const virtualizer = useVirtualizer({
-		count: items.length,
-		getScrollElement: () => scrollEl,
-		estimateSize: (index) => {
-			if (isGrid) return laneSpan;
-			const item = items[index];
-			return item && "header" in item ? GROUP_HEADER_HEIGHT : tileHeight;
-		},
-		overscan: isGrid ? 4 : 12,
-		lanes: columns,
-	});
-
-	// `items.length` (not `items`) — re-measure when header rows appear or
-	// disappear; an identity-only change re-renders anyway. `columns` +
-	// `laneSpan` must also invalidate: the virtualizer caches each item's
-	// lane + start offset, and a resize / tile-size change that repacks the
-	// grid otherwise leaves stale positions behind — tiles from the old
-	// column count painted over the new layout (the "everything overlaps"
-	// grid bug).
-	// biome-ignore lint/correctness/useExhaustiveDependencies: items.length / columns / laneSpan are the intended re-measure triggers
-	useEffect(() => {
-		virtualizer.measure();
-	}, [virtualizer, items.length, columns, laneSpan]);
-
-	// KBN-A-files: the folder-contents list adopts the SDK composite-keyboard
-	// reducer. Vertical in List mode, 2D Grid (driven by the geometry's column
-	// count) in Grid/Gallery. The list is virtualized, so it keeps focus on the
-	// container and tracks the active row via `aria-activedescendant` (the Bin
-	// precedent) — arrows move the selection cursor (single-select), Enter opens.
-	const activeIndex = useMemo(() => {
-		const anchor = store.selection.anchorId;
-		return anchor === null ? -1 : rows.findIndex((r) => r.id === anchor);
-	}, [rows, store.selection.anchorId]);
-	const { containerProps, getItemProps } = useCompositeKeyboard({
-		orientation: isGrid ? Orientation.Grid : Orientation.Vertical,
-		count: rows.length,
-		activeIndex,
-		onActiveIndexChange: (index) => {
-			const entity = rows[index];
-			if (entity) store.selectRow(entity.id, SelectionModifier.None);
-			virtualizer.scrollToIndex(virtualIndexOfRow[index] ?? index);
-		},
-		onActivate: (index) => {
-			const entity = rows[index];
-			if (entity) onOpen(entity);
-		},
-		...(isGrid ? { columns } : {}),
-		useAriaActiveDescendant: true,
-		// A flat list of selectable objects: listbox/option semantics in every
-		// view mode (grid layout is purely visual; arrows still navigate 2D).
-		role: "listbox",
-		itemRole: "option",
-	});
-	const setListRef = useCallback(
-		(el: HTMLDivElement | null) => {
-			scrollRef(el);
-			containerProps.ref(el);
-		},
-		[scrollRef, containerProps.ref],
+	const properties = useMemo<PropertySpec<Entity>[]>(
+		() => [
+			{
+				key: NAME_KEY,
+				kind: PropertyKind.Text,
+				name: tr("brainstorm.files.sort.name"),
+				primary: true,
+				getValue: readName,
+			},
+			{
+				key: SECTION_KEY,
+				kind: PropertyKind.Custom,
+				name: SECTION_KEY,
+				// Not `hidden`: the grid only groups by an offered property. The rows
+				// are host-drawn, so no layout shows it as a field.
+				getValue: (entity) => sections?.keyOf.get(entity.id) ?? "",
+				cell: { render: (key: string) => key },
+				group: {
+					getGroupId: (key: string) => key,
+					getLabel: (key) => sections?.labelOf.get(key) ?? key,
+					compare: (a, b) => (sections?.orderOf.get(a) ?? 0) - (sections?.orderOf.get(b) ?? 0),
+				},
+			},
+		],
+		[tr, sections],
 	);
 
-	if (rows.length === 0) {
-		const filtered = hasActiveFilters(store.filters);
-		const searching = !store.duplicatesActive && store.searchQuery.trim() !== "";
-		const empty = store.duplicatesActive
-			? {
-					icon: IconName.Copy,
-					title: t("brainstorm.files.duplicates.emptyTitle"),
-					hint: filtered
-						? t("brainstorm.files.filter.emptyBody")
-						: t("brainstorm.files.duplicates.emptyBody"),
-				}
-			: searching
-				? {
-						icon: IconName.Search,
-						title: t("brainstorm.files.empty.searchTitle"),
-						hint: t("brainstorm.files.empty.searchBody", { query: store.searchQuery }),
+	const records = useRecordStore(rows);
+	const source = useMemo(
+		() => ({ kind: SourceKind.Store as const, getId: entityId, ...records }),
+		[records],
+	);
+
+	const rowProps = {
+		store,
+		runtime: props.runtime,
+		onOpen,
+		onCollision: props.onCollision,
+		onCycle: props.onCycle,
+		onEditIcon: props.onEditIcon,
+		onEditCover: props.onEditCover,
+		onMoveTo: props.onMoveTo,
+		onSaveToDisk: props.onSaveToDisk,
+		iconTrack,
+	};
+	const render = (entity: Entity) => <ContentRow entity={entity} {...rowProps} />;
+
+	const config = withBrainstormGrid(
+		defineGrid<Entity>({
+			id: "files-content",
+			properties,
+			source,
+			currentRecordId: store.selection.anchorId,
+			views: {
+				initial: [
+					{
+						id: VIEW_ID,
+						name: tr("brainstorm.files.contentList.label"),
+						kind: tiles ? ViewKind.Gallery : ViewKind.List,
+						...(tiles ? { card: { size: CARD_SIZE[store.tileSize] } } : {}),
+						...(grouped ? { groupBy: { key: SECTION_KEY, collapsed: [], hidden: [], order: [] } } : {}),
+					},
+				],
+				list: { render, estimateHeight: () => LIST_ROW_HEIGHT },
+				cards: { render, ...(tile ? { estimateHeight: () => tile.height } : {}) },
+			},
+			features: {
+				views: false,
+				search: false,
+				filtering: false,
+				sorting: false,
+				aggregates: false,
+				editing: false,
+				inlineCreate: false,
+				rowSelection: false,
+				rowReorder: false,
+				rangeSelection: false,
+				clipboard: false,
+				columnResize: false,
+				columnReorder: false,
+				columnVisibility: false,
+				frozen: false,
+				rowHeight: false,
+				rowExpansion: false,
+				rowOpen: { trigger: RowOpenTrigger.RowClick },
+				externalDrag: { accept: [DND_MIME] },
+			},
+			chrome: {
+				toolbar: false,
+				filterBar: false,
+				selectionBar: false,
+				metrics: {
+					listRowHeight: LIST_ROW_HEIGHT,
+					...(tiles
+						? {
+								galleryCardWidth: {
+									[CardSize.Small]: tiles[TileSize.Small].minWidth,
+									[CardSize.Medium]: tiles[TileSize.Medium].minWidth,
+									[CardSize.Large]: tiles[TileSize.Large].minWidth,
+								},
+							}
+						: {}),
+				},
+			},
+			menus: { [GridMenu.RowContext]: false },
+			keyboard: {
+				defaults: {
+					enterToEdit: false,
+					typeToEdit: false,
+					spaceToToggle: false,
+					deleteToClear: false,
+					selectAll: false,
+					tabNavigation: false,
+				},
+				onKeyDown: (event, ctx) => {
+					// Keys on a control inside a row (the rename field, a grip) are its own.
+					if (event.target !== event.currentTarget) return false;
+					const currentId = ctx.currentRecordId ?? ctx.activeCell?.recordId ?? null;
+					if (matchesChord(event.nativeEvent, CONTENT_LIST_OPEN_CHORD)) {
+						const entity = currentId ? ctx.getRecord(currentId) : undefined;
+						if (!entity) return false;
+						event.preventDefault();
+						latest.current.onOpen(entity);
+						return true;
 					}
-				: filtered
-					? {
-							icon: IconName.Search,
-							title: t("brainstorm.files.filter.emptyTitle"),
-							hint: t("brainstorm.files.filter.emptyBody"),
-						}
-					: null;
-		return (
-			<div
-				className="content-empty"
-				data-testid="content-empty"
-				data-os-drop={osDrop.isOver ? "true" : "false"}
-				{...osDrop.dropProps}
-			>
-				{empty ? (
-					<EmptyState
-						icon={empty.icon}
-						title={empty.title}
-						hint={empty.hint}
-						{...(filtered
-							? {
-									action: (
-										<button
-											type="button"
-											className="bs-btn"
-											data-testid="content-empty-clear-filters"
-											onClick={store.clearFilters}
-										>
-											{t("brainstorm.files.filter.clear")}
-										</button>
-									),
-								}
-							: {})}
-					/>
-				) : (
-					<EmptyState
-						icon={IconName.Folder}
-						title={t("brainstorm.files.empty.title")}
-						hint={t("brainstorm.files.empty.body")}
-						action={
-							<button
-								type="button"
-								className="bs-btn"
-								data-bs-primary=""
-								data-testid="content-empty-new-folder"
-								onClick={store.newFolder}
-							>
-								<Icon name={IconName.Plus} size={15} />
-								{t("brainstorm.files.empty.newFolder")}
-							</button>
-						}
-					/>
-				)}
-			</div>
-		);
-	}
+					if (!tiles) return false;
+					const step = tileStep(TILE_KEYMAP[event.key], event.currentTarget);
+					if (step === 0) return false;
+					event.preventDefault();
+					const ids = ctx.records.map(entityId);
+					const from = currentId ? ids.indexOf(currentId) : -1;
+					const to = from === -1 ? 0 : Math.min(ids.length - 1, Math.max(0, from + step));
+					const nextId = ids[to];
+					if (nextId) ctx.setCurrentRecord(nextId);
+					return true;
+				},
+			},
+			lifecycle: {
+				// Arrow keys (and a plain click) move the current record; the
+				// store's selection follows it, and so does the grid's cursor.
+				onCurrentRecordChange: (id, ctx) => {
+					if (!id) return;
+					latest.current.store.selectRow(id, SelectionModifier.None);
+					ctx.setActiveCell({ recordId: id, key: NAME_KEY });
+				},
+				onRecordDragStart: ([entity], dataTransfer) => {
+					if (!entity) return false;
+					const current = latest.current.store;
+					if (isRenaming(current, entity.id)) return false;
+					const ids = current.selection.selected.has(entity.id)
+						? Array.from(current.selection.selected)
+						: [entity.id];
+					dataTransfer.setData(DND_MIME, JSON.stringify({ ids, sourceId: current.nav.current }));
+					dataTransfer.setData("text/plain", readName(entity));
+					dataTransfer.effectAllowed = "copyMove";
+					applyDragImage(dataTransfer, readName(entity), ids.length);
+					return true;
+				},
+				onRecordDrop: (target, dataTransfer, ctx) => {
+					const folder = target.recordId ? ctx.getRecord(target.recordId) : undefined;
+					if (folder?.type !== FOLDER_TYPE) return;
+					dropOnFolder(latest.current, folder, dataTransfer, copyDrop.current);
+				},
+			},
+		}),
+		{ locale },
+	);
 
-	const totalSize = virtualizer.getTotalSize();
-	const innerHeight = isGrid ? totalSize + padding * 2 - gap : totalSize;
+	if (rows.length === 0) return <EmptyContent store={store} osDrop={osDrop} />;
 
 	return (
 		<div
-			{...containerProps}
 			className="content-list"
-			id="content-list"
 			data-testid="content-list"
-			data-view-mode={store.viewMode}
+			data-view-mode={mode}
 			data-os-drop={osDrop.isOver ? "true" : "false"}
-			ref={setListRef}
-			aria-label={t("brainstorm.files.contentList.label")}
+			style={tile ? ({ "--files-tile-height": `${tile.height}px` } as React.CSSProperties) : undefined}
+			{...osDrop.dropProps}
+			onDragOverCapture={(event) => {
+				if (!event.dataTransfer.types.includes(DND_MIME)) return;
+				// 9.8.7 — Alt (macOS Option) = copy, mirroring Finder.
+				copyDrop.current = event.altKey;
+				event.dataTransfer.dropEffect = event.altKey ? "copy" : "move";
+			}}
+		>
+			{/* The layout is chosen when the grid mounts: a new mode, tile size or
+			    grouping on/off mounts a fresh one. */}
+			<FancyGrid key={`${mode}:${store.tileSize}:${grouped}`} config={config} />
+		</div>
+	);
+}
+
+/** How many records an arrow moves in a tile mode: one along the row, a
+ *  whole row up or down (the gallery lays out `n` tiles per row). */
+function tileStep(key: CompositeKey | undefined, grid: Element): number {
+	switch (key) {
+		case CompositeKey.Next:
+			return 1;
+		case CompositeKey.Previous:
+			return -1;
+		case CompositeKey.NextRow:
+			return tilesPerRow(grid);
+		case CompositeKey.PreviousRow:
+			return -tilesPerRow(grid);
+		default:
+			return 0;
+	}
+}
+
+function tilesPerRow(grid: Element): number {
+	return grid.querySelector(".fg-gallery-row")?.childElementCount || 1;
+}
+
+function isRenaming(store: FilesStore, id: string): boolean {
+	return (
+		store.rename.status !== RenameStatus.Idle &&
+		"entityId" in store.rename &&
+		store.rename.entityId === id
+	);
+}
+
+/** An intra-app drag (DND_MIME) dropped on a folder row: move, or with Alt
+ *  copy (membership-add). A drag carrying OS files instead falls through to
+ *  the content area's upload zone. */
+function dropOnFolder(
+	props: ContentListProps,
+	folder: Entity,
+	dataTransfer: DataTransfer,
+	copy: boolean,
+): void {
+	if (!dataTransfer.types.includes(DND_MIME)) return;
+	let payload: { ids?: string[]; sourceId?: string };
+	try {
+		payload = JSON.parse(dataTransfer.getData(DND_MIME));
+	} catch {
+		return;
+	}
+	if (!Array.isArray(payload.ids) || typeof payload.sourceId !== "string") return;
+	const moveSet = payload.ids.filter((id) => id !== folder.id);
+	if (moveSet.length === 0) return;
+	const result = copy
+		? props.store.copyIds(folder.id, moveSet)
+		: props.store.moveIds(payload.sourceId, folder.id, moveSet);
+	if (!result.ok && result.reason === "cycle") props.onCycle(moveSet[0] ?? "", folder.id);
+}
+
+function EmptyContent({
+	store,
+	osDrop,
+}: {
+	store: FilesStore;
+	osDrop: ReturnType<typeof useOsFileDrop>;
+}) {
+	const filtered = hasActiveFilters(store.filters);
+	const searching = !store.duplicatesActive && store.searchQuery.trim() !== "";
+	const empty = store.duplicatesActive
+		? {
+				icon: IconName.Copy,
+				title: t("brainstorm.files.duplicates.emptyTitle"),
+				hint: filtered
+					? t("brainstorm.files.filter.emptyBody")
+					: t("brainstorm.files.duplicates.emptyBody"),
+			}
+		: searching
+			? {
+					icon: IconName.Search,
+					title: t("brainstorm.files.empty.searchTitle"),
+					hint: t("brainstorm.files.empty.searchBody", { query: store.searchQuery }),
+				}
+			: filtered
+				? {
+						icon: IconName.Search,
+						title: t("brainstorm.files.filter.emptyTitle"),
+						hint: t("brainstorm.files.filter.emptyBody"),
+					}
+				: null;
+	return (
+		<div
+			className="content-empty"
+			data-testid="content-empty"
+			data-os-drop={osDrop.isOver ? "true" : "false"}
 			{...osDrop.dropProps}
 		>
-			<div
-				style={{
-					height: Math.max(0, innerHeight),
-					width: "100%",
-					position: "relative",
-				}}
-			>
-				{virtualizer.getVirtualItems().map((vRow) => {
-					const item = items[vRow.index];
-					if (!item) return null;
-					if ("header" in item) {
-						return (
-							<div
-								key={`header:${item.header.key}`}
-								className="content-list__group-heading"
-								role="presentation"
-								style={{
-									position: "absolute",
-									top: 0,
-									left: 0,
-									width: "100%",
-									height: GROUP_HEADER_HEIGHT,
-									transform: `translateY(${vRow.start}px)`,
-								}}
-							>
-								{item.header.label}
-							</div>
-						);
-					}
-					const entity = item.entity;
-					const lane = vRow.lane ?? 0;
-					const itemStyle: React.CSSProperties = isGrid
+			{empty ? (
+				<EmptyState
+					icon={empty.icon}
+					title={empty.title}
+					hint={empty.hint}
+					{...(filtered
 						? {
-								position: "absolute",
-								top: 0,
-								left: padding + lane * (tileWidth + gap),
-								width: tileWidth,
-								height: tileHeight,
-								transform: `translateY(${vRow.start + padding}px)`,
+								action: (
+									<button
+										type="button"
+										className="bs-btn"
+										data-testid="content-empty-clear-filters"
+										onClick={store.clearFilters}
+									>
+										{t("brainstorm.files.filter.clear")}
+									</button>
+								),
 							}
-						: {
-								position: "absolute",
-								top: 0,
-								left: 0,
-								width: "100%",
-								transform: `translateY(${vRow.start}px)`,
-							};
-					return (
-						<div
-							key={entity.id}
-							{...getItemProps(item.rowIndex)}
-							data-index={vRow.index}
-							style={itemStyle}
+						: {})}
+				/>
+			) : (
+				<EmptyState
+					icon={IconName.Folder}
+					title={t("brainstorm.files.empty.title")}
+					hint={t("brainstorm.files.empty.body")}
+					action={
+						<button
+							type="button"
+							className="bs-btn"
+							data-bs-primary=""
+							data-testid="content-empty-new-folder"
+							onClick={store.newFolder}
 						>
-							<ContentRow
-								entity={entity}
-								store={store}
-								runtime={runtime}
-								onOpen={onOpen}
-								onCollision={onCollision}
-								onCycle={onCycle}
-								onEditIcon={onEditIcon}
-								onEditCover={onEditCover}
-								onMoveTo={onMoveTo}
-								onSaveToDisk={onSaveToDisk}
-								iconTrack={iconTrack}
-							/>
-						</div>
-					);
-				})}
-			</div>
+							<Icon name={IconName.Plus} size={15} />
+							{t("brainstorm.files.empty.newFolder")}
+						</button>
+					}
+				/>
+			)}
 		</div>
 	);
 }
@@ -638,47 +715,10 @@ function ContentRow({
 	function onRowClick(event: React.MouseEvent) {
 		if (renaming) return;
 		store.selectRow(entity.id, modifierFrom(event));
-	}
-
-	function onDragStart(event: React.DragEvent) {
-		const ids = store.selection.selected.has(entity.id)
-			? Array.from(store.selection.selected)
-			: [entity.id];
-		event.dataTransfer.setData(DND_MIME, JSON.stringify({ ids, sourceId: store.nav.current }));
-		event.dataTransfer.setData("text/plain", readName(entity));
-		event.dataTransfer.effectAllowed = "copyMove";
-		applyDragImage(event.dataTransfer, readName(entity), ids.length);
-	}
-
-	function onDrop(event: React.DragEvent) {
-		if (!isFolder) return;
-		if (!event.dataTransfer.types.includes(DND_MIME)) return;
-		event.preventDefault();
-		let payload: { ids?: string[]; sourceId?: string };
-		try {
-			payload = JSON.parse(event.dataTransfer.getData(DND_MIME));
-		} catch {
-			return;
-		}
-		if (!Array.isArray(payload.ids) || typeof payload.sourceId !== "string") return;
-		const moveSet = payload.ids.filter((id) => id !== entity.id);
-		if (moveSet.length === 0) return;
-		// 9.8.7 — Alt (macOS Option) at drop time = copy (membership-add),
-		// not move. Mirrors Finder / macOS Files behaviour; same `altKey`
-		// flag is the standard cue in Notes' DnD path. The picker chrome
-		// already paints the cursor via `effectAllowed = "copyMove"` +
-		// `dropEffect` toggle in `onDragOver`.
-		if (event.altKey) {
-			const result = store.copyIds(entity.id, moveSet);
-			if (!result.ok && result.reason === "cycle") {
-				onCycle(moveSet[0] ?? "", entity.id);
-			}
-			return;
-		}
-		const result = store.moveIds(payload.sourceId, entity.id, moveSet);
-		if (!result.ok && result.reason === "cycle") {
-			onCycle(moveSet[0] ?? "", entity.id);
-		}
+		// The grid's native drag claims the press and swallows the mousedown
+		// that would focus it, so arrows after a click need the focus put back.
+		const grid = rowRef.current?.closest<HTMLElement>('[role="grid"]');
+		if (grid && !grid.contains(document.activeElement)) grid.focus({ preventScroll: true });
 	}
 
 	return (
@@ -706,29 +746,14 @@ function ContentRow({
 						? { gridTemplateColumns: listRowTemplate(iconTrack, store.listColumns) }
 						: undefined
 				}
-				draggable={!renaming}
+				data-folder={isFolder ? "true" : undefined}
 				onClick={onRowClick}
 				onDoubleClick={() => !renaming && onOpen(entity)}
-				onDragStart={onDragStart}
-				onDragOver={(e) => {
-					if (isFolder && e.dataTransfer.types.includes(DND_MIME)) {
-						e.preventDefault();
-						e.dataTransfer.dropEffect = e.altKey ? "copy" : "move";
-						return;
-					}
-					// Cross-app drag (shared entity MIME) — let the SDK target
-					// negotiate it. Files' own DND_MIME is handled above and never
-					// reaches here.
-					dropProps.onDragOver(e);
-				}}
+				// Files' own row drags (DND_MIME) are the grid's native drag; the
+				// shared cross-app entity MIME is negotiated here by the SDK target.
+				onDragOver={dropProps.onDragOver}
 				onDragLeave={dropProps.onDragLeave}
-				onDrop={(e) => {
-					if (e.dataTransfer.types.includes(DND_MIME)) {
-						onDrop(e);
-						return;
-					}
-					dropProps.onDrop(e);
-				}}
+				onDrop={dropProps.onDrop}
 			>
 				<button
 					type="button"

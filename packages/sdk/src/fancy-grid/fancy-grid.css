@@ -1,0 +1,125 @@
+/**
+ * `@brainstorm-os/sdk/fancy-grid.css` — maps every `--fg-*` token of
+ * `@react-fancy-grid/core` onto Brainstorm's theme tokens, so a data view
+ * recolours with the active theme the same way the menus do (`menus.css`).
+ *
+ * The package stylesheet is imported first, here, so an app needs only this
+ * one import (it cannot resolve the package's CSS path itself; the package is
+ * an SDK dependency):
+ *
+ *   import "@brainstorm-os/sdk/fancy-grid.css";
+ *
+ * The package switches its palette on `[data-theme="dark"]`, which ties
+ * `:root` on specificity. `:root[data-theme]` outranks it, so the bridge wins
+ * whichever stylesheet the bundler emits last. Sizes (cell padding, calendar
+ * and timeline metrics) keep the package defaults: they are layout, set per
+ * grid through `chrome.metrics`, not theme.
+ *
+ * `fancy-grid-css.test.ts` fails when the package declares a colour, font,
+ * radius, shadow or motion token this file leaves unmapped.
+ */
+
+@import "@react-fancy-grid/core/runtime.css";
+
+:root,
+:root[data-theme] {
+	/* ─── Surface ─────────────────────────────────────────────────────── */
+	--fg-bg: var(--color-background-primary);
+	--fg-fg: var(--color-text-primary);
+	--fg-muted-fg: var(--color-text-secondary);
+	--fg-border: var(--color-border-subtle);
+	--fg-radius: var(--radius-md);
+
+	/* ─── Header and rows ─────────────────────────────────────────────── */
+	--fg-head-bg: var(--color-background-subtle);
+	--fg-head-fg: var(--color-text-secondary);
+	--fg-row-hover-bg: var(--color-interactive-hover);
+	--fg-row-selected-bg: var(--color-accent-subtle);
+	--fg-row-current-bg: var(--color-interactive-active);
+	--fg-group-bg: var(--color-background-primary);
+
+	/* ─── Cards ───────────────────────────────────────────────────────── */
+	--fg-card-bg: var(--color-background-elevated);
+	--fg-card-border: var(--color-border-subtle);
+	--fg-card-radius: var(--radius-lg);
+	--fg-card-shadow: var(--shadow-sm);
+	--fg-board-column-bg: var(--color-background-subtle);
+	--fg-cover-bg: var(--color-background-subtle);
+
+	/* ─── Calendar and timeline ───────────────────────────────────────── */
+	--fg-calendar-bar-bg: var(--color-accent-subtle);
+	--fg-calendar-bar-fg: var(--color-text-primary);
+	--fg-calendar-outside-bg: var(--color-background-subtle);
+	--fg-timeline-bar-bg: var(--color-accent-subtle);
+	--fg-timeline-bar-fg: var(--color-text-primary);
+	--fg-timeline-weekend-bg: var(--color-background-subtle);
+	--fg-timeline-today: var(--color-accent-default);
+	--fg-timeline-arrow: var(--color-text-tertiary);
+
+	/* ─── Charts and graph ────────────────────────────────────────────── */
+	/* The Graph app's subject palette: one categorical scale for every chart
+	   and graph in the product, tuned per theme. */
+	--fg-data-1: var(--color-graph-subject-1);
+	--fg-data-2: var(--color-graph-subject-2);
+	--fg-data-3: var(--color-graph-subject-3);
+	--fg-data-4: var(--color-graph-subject-4);
+	--fg-data-5: var(--color-graph-subject-5);
+	--fg-data-6: var(--color-graph-subject-6);
+	--fg-data-7: var(--color-graph-subject-7);
+	--fg-data-8: var(--color-graph-subject-8);
+	--fg-data-other: var(--color-graph-unmatched);
+	--fg-chart-grid: var(--color-border-subtle);
+	--fg-graph-edge: var(--color-graph-edge-unmatched);
+
+	/* ─── Accent and selection ────────────────────────────────────────── */
+	/* The package paints labels on `--fg-accent` in `--fg-accent-fg` (the
+	   selected segment, the primary button). Text on an accent fill takes
+	   `accent.onFill`, never `accent.text`: see CLAUDE.md, "A label goes on
+	   --accent-fill". */
+	--fg-accent: var(--color-accent-default);
+	--fg-accent-fg: var(--color-accent-on-fill);
+	--fg-range-bg: var(--color-emphasis-selection);
+	--fg-frozen-shadow: 4px 0 6px -4px var(--color-shadow-default);
+	--fg-danger: var(--color-state-error);
+	--fg-danger-bg: color-mix(in srgb, var(--color-state-error) 10%, transparent);
+
+	/* ─── Controls and menu fields ────────────────────────────────────── */
+	--fg-control-hover-bg: var(--color-interactive-hover);
+	--fg-control-active-bg: var(--color-interactive-active);
+	--fg-field-border: var(--color-field-border);
+	--fg-field-hover-border: var(--color-border-strong);
+	--fg-field-shadow: none;
+	--fg-knob-shadow: var(--shadow-sm);
+	--fg-focus-ring: var(--color-focus-ring);
+
+	/* ─── Tags ────────────────────────────────────────────────────────── */
+	/* An option without a colour gets the same neutral tint as the SDK's
+	   `chipColours` fallback. Named colours use the editor's block
+	   backgrounds, which every theme tunes against `text.primary`. There is
+	   no teal block colour, so teal sits halfway between green and blue. */
+	--fg-tag-bg: color-mix(in srgb, var(--color-text-tertiary) 14%, var(--color-background-primary));
+	--fg-tag-fg: var(--color-text-primary);
+	--fg-tag-gray: var(--color-block-background-gray);
+	--fg-tag-red: var(--color-block-background-red);
+	--fg-tag-orange: var(--color-block-background-orange);
+	--fg-tag-yellow: var(--color-block-background-yellow);
+	--fg-tag-green: var(--color-block-background-green);
+	--fg-tag-teal: color-mix(
+		in srgb,
+		var(--color-block-background-green) 50%,
+		var(--color-block-background-blue)
+	);
+	--fg-tag-blue: var(--color-block-background-blue);
+	--fg-tag-purple: var(--color-block-background-purple);
+	--fg-tag-pink: var(--color-block-background-pink);
+
+	/* ─── Type ────────────────────────────────────────────────────────── */
+	--fg-font: var(--text-family-ui);
+	--fg-font-size: var(--text-size-sm);
+	--fg-font-size-small: var(--text-size-xs);
+	--fg-line-height: var(--text-line-height-normal);
+
+	/* ─── Motion ──────────────────────────────────────────────────────── */
+	--fg-duration: var(--motion-duration-instant);
+	--fg-duration-control: var(--motion-duration-fast);
+}

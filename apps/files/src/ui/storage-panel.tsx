@@ -7,14 +7,32 @@
  * Deliberately an overlay (shared `<Popover>`) rather than a new content
  * view: it reads across stores without touching the folder/store model, so
  * it's additive and self-contained. Preview / reclaim land as follow-ups.
+ *
+ * The inventory is a `@react-fancy-grid/core` static table (Grid-3). An
+ * upload bound to a File entity opens in Preview from a click on its row,
+ * or from its name, which is a button so the keyboard reaches it.
  */
 
 import type { StoredAsset } from "@brainstorm-os/sdk-types";
 import { StoredAssetKind } from "@brainstorm-os/sdk-types";
+import {
+	Align,
+	FancyGrid,
+	PropertyKind,
+	type PropertySpec,
+	RowHeight,
+	RowOpenTrigger,
+	SourceKind,
+	defineGrid,
+	presets,
+	useFancyGridLocale,
+	withBrainstormGrid,
+} from "@brainstorm-os/sdk/fancy-grid";
 import { Icon, IconName } from "@brainstorm-os/sdk/icon";
 import { Popover, PopoverSize } from "@brainstorm-os/sdk/popover";
-import { type ReactElement, useEffect, useState } from "react";
+import { type ReactElement, useEffect, useMemo, useState } from "react";
 import { plural, t } from "../i18n";
+import { useFilesT } from "../i18n-hooks";
 import { formatBytes } from "./entity-view";
 import "./storage-panel.css";
 
@@ -53,6 +71,102 @@ function StorageThumb({ asset }: { asset: StoredAsset }): ReactElement {
 	);
 }
 
+/** The 32px thumbnail plus the row's breathing room. */
+const STORAGE_ROW_HEIGHT = 44;
+
+const isOpenable = (asset: StoredAsset): boolean => asset.entityId !== undefined;
+const assetKey = (asset: StoredAsset): string => `${asset.kind}:${asset.id}`;
+
+function StorageTable({
+	items,
+	onOpen,
+}: {
+	items: StoredAsset[];
+	onOpen: (asset: StoredAsset) => void;
+}): ReactElement {
+	const tr = useFilesT();
+	const locale = useFancyGridLocale();
+	const config = useMemo(() => {
+		const properties: PropertySpec<StoredAsset>[] = [
+			{
+				key: "name",
+				kind: PropertyKind.Custom,
+				name: tr("brainstorm.files.sort.name"),
+				primary: true,
+				width: { flex: 1, min: 160 },
+				cell: {
+					render: (name: string, asset) =>
+						isOpenable(asset) ? (
+							<button
+								type="button"
+								className="storage-row__name storage-row__open"
+								title={t("brainstorm.files.storage.openInPreview")}
+								onClick={() => onOpen(asset)}
+							>
+								{name}
+							</button>
+						) : (
+							<span className="storage-row__name" title={name}>
+								{name}
+							</span>
+						),
+					format: (name: string) => name,
+				},
+			},
+			{
+				key: "kind",
+				kind: PropertyKind.Custom,
+				name: tr("brainstorm.files.columns.kind"),
+				width: { default: 112 },
+				cell: {
+					render: (kind: StoredAssetKind) => (
+						<span className="storage-row__kind">{t(KIND_LABEL[kind])}</span>
+					),
+					format: (kind: StoredAssetKind) => t(KIND_LABEL[kind]),
+				},
+			},
+			{
+				key: "sizeBytes",
+				kind: PropertyKind.Custom,
+				name: tr("brainstorm.files.columns.size"),
+				align: Align.Right,
+				width: { default: 96 },
+				cell: {
+					render: (bytes: number) => <span className="storage-row__size">{sizeText(bytes)}</span>,
+					format: sizeText,
+				},
+			},
+		];
+		return withBrainstormGrid(
+			defineGrid<StoredAsset>({
+				...presets.staticTable({
+					chrome: {
+						className: "storage-table",
+						metrics: { rowHeights: { [RowHeight.Short]: STORAGE_ROW_HEIGHT } },
+						getRecordIcon: (asset) => <StorageThumb asset={asset} />,
+					},
+					features: { rowOpen: { trigger: RowOpenTrigger.RowClick } },
+				}),
+				id: "files-storage",
+				properties,
+				source: { kind: SourceKind.Memory, records: items, getId: assetKey, readonly: true },
+				views: { initial: [{ id: "files-storage", name: tr("brainstorm.files.storage.title") }] },
+				lifecycle: {
+					onRecordOpen: (asset) => {
+						if (isOpenable(asset)) onOpen(asset);
+					},
+				},
+			}),
+			{ locale },
+		);
+	}, [items, onOpen, tr, locale]);
+	return <FancyGrid config={config} />;
+}
+
+function sizeText(bytes: number): string {
+	return bytes >= 0 ? formatBytes(bytes) : "—";
+}
+
 export function StoragePanel({
 	loadInventory,
 	onOpen,
@@ -62,13 +176,13 @@ export function StoragePanel({
 	onOpen: (asset: StoredAsset) => void;
 	onClose: () => void;
 }): ReactElement {
-	const [items, setItems] = useState<readonly StoredAsset[] | null>(null);
+	const [items, setItems] = useState<StoredAsset[] | null>(null);
 
 	useEffect(() => {
 		let active = true;
 		loadInventory()
 			.then((rows) => {
-				if (active) setItems(rows);
+				if (active) setItems([...rows]);
 			})
 			.catch(() => {
 				if (active) setItems([]);
@@ -96,39 +210,7 @@ export function StoragePanel({
 				{items !== null && items.length === 0 ? (
 					<p className="storage-panel__empty">{t("brainstorm.files.storage.empty")}</p>
 				) : null}
-				<ul className="storage-panel__list">
-					{(items ?? []).map((asset) => {
-						const openable = asset.entityId !== undefined;
-						const body = (
-							<>
-								<StorageThumb asset={asset} />
-								<span className="storage-row__name" title={asset.name}>
-									{asset.name}
-								</span>
-								<span className="storage-row__kind">{t(KIND_LABEL[asset.kind])}</span>
-								<span className="storage-row__size">
-									{asset.sizeBytes >= 0 ? formatBytes(asset.sizeBytes) : "—"}
-								</span>
-							</>
-						);
-						return (
-							<li key={`${asset.kind}:${asset.id}`} className="storage-row">
-								{openable ? (
-									<button
-										type="button"
-										className="storage-row__inner storage-row__open"
-										onClick={() => onOpen(asset)}
-										title={t("brainstorm.files.storage.openInPreview")}
-									>
-										{body}
-									</button>
-								) : (
-									<div className="storage-row__inner">{body}</div>
-								)}
-							</li>
-						);
-					})}
-				</ul>
+				{items !== null && items.length > 0 ? <StorageTable items={items} onOpen={onOpen} /> : null}
 			</div>
 		</Popover>
 	);

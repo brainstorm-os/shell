@@ -2,8 +2,9 @@ import "@brainstorm-os/sdk/app-theme.css";
 import { initAnalytics } from "@brainstorm-os/sdk/analytics";
 import "@brainstorm-os/editor/editor.css";
 import "@brainstorm-os/sdk/count-badge.css";
+import "@brainstorm-os/sdk/fancy-grid.css";
 import { AppErrorBoundary } from "@brainstorm-os/sdk/error-boundary";
-import { mountMenuHost } from "@brainstorm-os/sdk/menus";
+import { BrainstormMenuProvider } from "@brainstorm-os/sdk/menus";
 import { applyPersistedPanelWidth } from "@brainstorm-os/sdk/resizable";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
@@ -29,15 +30,17 @@ initAnalytics();
 
 const root = document.getElementById("root");
 if (!root) throw new Error("Files: #root not found in index.html");
-// Stand up the fancy-menus runtime so object / context menus open through
-// the shared bridge (Stage 8.8).
-mountMenuHost();
+// One fancy-menus runtime for the renderer (Stage 8.8), wrapping the tree:
+// object / context menus open through it, and the fancy-grid lists register
+// their own menus on its context.
 createRoot(root).render(
 	<StrictMode>
 		<AppErrorBoundary appName="files">
-			<FilesI18nProvider>
-				<FilesApp />
-			</FilesI18nProvider>
+			<BrainstormMenuProvider>
+				<FilesI18nProvider>
+					<FilesApp />
+				</FilesI18nProvider>
+			</BrainstormMenuProvider>
 		</AppErrorBoundary>
 	</StrictMode>,
 );

@@ -238,5 +238,15 @@
   "template.triage-new-email.trigger": "When an email arrives",
   "template.email-follow-up-nudge.name": "Email follow-up nudge",
   "template.email-follow-up-nudge.desc": "A daily prompt to chase down the email threads still waiting on a reply.",
-  "template.email-follow-up-nudge.trigger": "Every weekday at 16:00"
+  "template.email-follow-up-nudge.trigger": "Every weekday at 16:00",
+  "workflows.column.name": "Workflow",
+  "workflows.column.steps": "Steps",
+  "workflows.column.status": "Status",
+  "reminders.column.subject": "Reminder",
+  "reminders.column.due": "Due",
+  "reminders.column.status": "Status",
+  "reminders.column.repeat": "Repeat",
+  "runs.column.workflow": "Workflow",
+  "runs.column.status": "Status",
+  "runs.column.triggered": "Triggered"
 }

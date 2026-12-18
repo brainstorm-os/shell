@@ -11,7 +11,8 @@
  *
  * Accessibility (workflow standard):
  *   - Keyboard: the expand control is a native `<button>` with
- *     `aria-expanded`; nothing binds raw keys.
+ *     `aria-expanded`; on the focused grid row Alt+→ / Alt+← open and close
+ *     it (the grid's own keymap).
  *   - Screen reader: the denial badge carries a pluralized `aria-label`; the
  *     trace renders as a labelled list.
  *   - Discoverability: the badge sits on the collapsed row, so a denied run
@@ -26,10 +27,20 @@ import {
 } from "@brainstorm-os/sdk-types";
 import { formatRelativeDate } from "@brainstorm-os/sdk/date-formatters";
 import { EmptyState, EmptyStateTone } from "@brainstorm-os/sdk/empty-state";
+import {
+	type ExpansionConfig,
+	PropertyKind,
+	type PropertySpec,
+	useGridSelector,
+	useGridStore,
+} from "@brainstorm-os/sdk/fancy-grid";
+import type { TFunction } from "@brainstorm-os/sdk/i18n";
 import { Icon, IconName } from "@brainstorm-os/sdk/icon";
-import { type ReactElement, useEffect, useState } from "react";
-import { type AutomationsI18nKey, plural, t } from "../i18n";
+import { type ReactElement, useEffect, useMemo, useState } from "react";
+import { type AUTOMATIONS_I18N, type AutomationsI18nKey, plural, t } from "../i18n";
+import { useAutomationsT } from "../i18n-hooks";
 import type { RunStep, RunView } from "../logic/run-view";
+import { AuTable } from "./au-table";
 
 // Run + step statuses share the `runs.status.*` catalog (step statuses are a
 // subset). An unrecognised status (a malformed persisted row) falls back to
@@ -210,50 +221,79 @@ function RunDetail({
 	);
 }
 
-function RunRow({
-	run,
-	now,
-	trace,
-	loadTraceEvents,
-}: {
-	run: RunView;
-	now: number;
-	trace: AgentRunSummary | undefined;
-	loadTraceEvents?: LoadTraceEvents | undefined;
-}): ReactElement {
-	const [expanded, setExpanded] = useState(false);
-	const denials = Math.max(trace?.denialCount ?? 0, deniedCapsFor(run)?.length ?? 0);
+function InspectToggle({ runId }: { runId: string }): ReactElement {
+	const store = useGridStore<RunView>();
+	const expanded = useGridSelector<RunView, boolean>(
+		(_state, grid) => grid.view.expanded?.includes(runId) ?? false,
+	);
 	return (
-		<li className="au-run" data-denied={denials > 0 || undefined}>
-			<div className="au-run__head">
-				<span className="au-row__name">{run.workflowName}</span>
-				<span className={`au-pill au-pill--${run.status}`}>{statusLabel(run.status)}</span>
-				{denials > 0 ? (
-					<span
-						className="au-run__denial-badge"
-						data-testid="run-denial-badge"
-						aria-label={plural(denials, "runs.denialBadge.one", "runs.denialBadge.other", {
-							count: String(denials),
-						})}
-					>
-						<Icon name={IconName.Lock} size={11} />
-						{denials}
-					</span>
-				) : null}
-				<span className="au-row__meta">{formatDateTime(run.triggeredAtMs, now)}</span>
-				<button
-					type="button"
-					className="bs-btn bs-btn--ghost"
-					aria-expanded={expanded}
-					onClick={() => setExpanded((v) => !v)}
-				>
-					{expanded ? t("runs.collapse") : t("runs.inspect")}
-				</button>
-			</div>
-			{expanded ? <RunDetail run={run} loadTraceEvents={loadTraceEvents} /> : null}
-		</li>
+		<button
+			type="button"
+			className="bs-btn bs-btn--ghost"
+			aria-expanded={expanded}
+			onClick={() => store.toggleExpanded(runId, !expanded)}
+		>
+			{expanded ? t("runs.collapse") : t("runs.inspect")}
+		</button>
 	);
 }
+
+type RunRecord = RunView & { denials: number };
+
+function runProperties(
+	tr: TFunction<typeof AUTOMATIONS_I18N>,
+	now: () => number,
+): PropertySpec<RunRecord>[] {
+	return [
+		{
+			key: "workflowName",
+			kind: PropertyKind.Text,
+			name: tr("runs.column.workflow"),
+			primary: true,
+		},
+		{
+			key: "status",
+			kind: PropertyKind.Custom,
+			name: tr("runs.column.status"),
+			cell: {
+				render: (status: string, run) => (
+					<span className="au-run__state">
+						<span className={`au-pill au-pill--${status}`}>{statusLabel(status)}</span>
+						{run.denials > 0 ? (
+							<span
+								className="au-run__denial-badge"
+								data-testid="run-denial-badge"
+								aria-label={plural(run.denials, "runs.denialBadge.one", "runs.denialBadge.other", {
+									count: String(run.denials),
+								})}
+							>
+								<Icon name={IconName.Lock} size={11} />
+								{run.denials}
+							</span>
+						) : null}
+					</span>
+				),
+				format: (status: string) => statusLabel(status),
+			},
+		},
+		{
+			key: "triggeredAtMs",
+			kind: PropertyKind.Custom,
+			name: tr("runs.column.triggered"),
+			cell: {
+				render: (ms: number) => <span className="au-row__meta">{formatDateTime(ms, now())}</span>,
+				format: (ms: number) => formatDateTime(ms, now()),
+			},
+			compare: (a: number, b: number) => a - b,
+		},
+	];
+}
+
+const runId = (run: RunRecord): string => run.id;
+const runTrailing = (run: RunRecord): ReactElement => <InspectToggle runId={run.id} />;
+const RUN_FEATURES = { cellNavigation: true };
+/** Fits the longer of Inspect / Collapse in the locales we ship. */
+const INSPECT_WIDTH = 120;
 
 export function RunsView({
 	runs,
@@ -278,18 +318,48 @@ export function RunsView({
 			/>
 		);
 	}
-	const at = now();
 	return (
-		<ul className="au-runs">
-			{runs.map((run) => (
-				<RunRow
-					key={run.id}
-					run={run}
-					now={at}
-					trace={traceByRunId?.get(run.id)}
-					loadTraceEvents={loadTraceEvents}
-				/>
-			))}
-		</ul>
+		<RunsTable runs={runs} now={now} traceByRunId={traceByRunId} loadTraceEvents={loadTraceEvents} />
+	);
+}
+
+function RunsTable({
+	runs,
+	now,
+	traceByRunId,
+	loadTraceEvents,
+}: {
+	runs: RunView[];
+	now: () => number;
+	traceByRunId?: ReadonlyMap<string, AgentRunSummary> | undefined;
+	loadTraceEvents?: LoadTraceEvents | undefined;
+}): ReactElement {
+	const tr = useAutomationsT();
+	const properties = useMemo(() => runProperties(tr, now), [tr, now]);
+	const records = useMemo<RunRecord[]>(
+		() =>
+			runs.map((run) => ({
+				...run,
+				denials: Math.max(traceByRunId?.get(run.id)?.denialCount ?? 0, deniedCapsFor(run)?.length ?? 0),
+			})),
+		[runs, traceByRunId],
+	);
+	const expansion = useMemo<ExpansionConfig<RunRecord>>(
+		() => ({ render: (run) => <RunDetail run={run} loadTraceEvents={loadTraceEvents} /> }),
+		[loadTraceEvents],
+	);
+	return (
+		<AuTable
+			id="automations-runs"
+			label={t("tab.runs")}
+			records={records}
+			getId={runId}
+			properties={properties}
+			trailing={runTrailing}
+			trailingLabel={t("runs.inspect")}
+			trailingWidth={INSPECT_WIDTH}
+			expansion={expansion}
+			features={RUN_FEATURES}
+		/>
 	);
 }

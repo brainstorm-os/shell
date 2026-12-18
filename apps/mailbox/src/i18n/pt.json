@@ -72,7 +72,6 @@
   "list.empty.title": "Nenhuma mensagem",
   "list.empty.blurb": "Os e-mails desta pasta aparecerão aqui assim que forem sincronizados.",
   "list.empty.errorBlurb": "A última sincronização falhou — corrija a conexão da conta e sincronize novamente.",
-  "list.older.reveal": "Mostrar mensagens mais antigas",
   "list.older.load": "Carregar e-mails mais antigos",
   "list.older.loading": "Carregando e-mails mais antigos…",
   "list.older.done": "Todos os e-mails carregados",

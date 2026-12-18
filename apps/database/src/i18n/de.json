@@ -292,6 +292,8 @@
   "brainstorm.database.grid.rowNumberAria": "Zeilennummer",
   "brainstorm.database.grid.nameColumn": "Name",
   "brainstorm.database.grid.open": "Öffnen",
+  "brainstorm.database.grid.dependsOn": "Hängt ab von",
+  "brainstorm.database.grid.dragObject": "{name} in eine andere App ziehen",
   "brainstorm.database.board.collapseGroup": "„{group}“ einklappen",
   "brainstorm.database.board.expandGroup": "„{group}“ ausklappen",
   "brainstorm.database.status.movedCard": "Karte verschoben",

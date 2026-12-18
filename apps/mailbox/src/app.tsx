@@ -13,7 +13,11 @@ import { FILE_ENTITY_TYPE, MailFlag, SendIntentVerb } from "@brainstorm-os/sdk-t
 import { EmptyState } from "@brainstorm-os/sdk/empty-state";
 import { Icon, IconName } from "@brainstorm-os/sdk/icon";
 import { MenuAlign } from "@brainstorm-os/sdk/menus";
-import { type AnchoredMenuItem, openAnchoredMenu } from "@brainstorm-os/sdk/object-menu";
+import {
+	type AnchoredMenuItem,
+	type OpenObjectMenuOptions,
+	openAnchoredMenu,
+} from "@brainstorm-os/sdk/object-menu";
 import { PanelSide, PanelToggleButton, useAutoHidePanel } from "@brainstorm-os/sdk/panel-toggle";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactElement, MouseEvent as ReactMouseEvent } from "react";
@@ -103,7 +107,6 @@ export function MailboxApp(): ReactElement {
 	const [railOpen, setRailOpen] = useState(true);
 	const railAutoHide = useAutoHidePanel({ side: PanelSide.Left, collapsed: !railOpen });
 	const [threaded, setThreaded] = useState(true);
-	const [expandedThreads, setExpandedThreads] = useState<ReadonlySet<string>>(() => new Set());
 	const [connectOpen, setConnectOpen] = useState(false);
 	const [reconnectSeed, setReconnectSeed] = useState<ReconnectSeed | null>(null);
 	const [composeSeed, setComposeSeed] = useState<ComposeSeed | null>(null);
@@ -130,18 +133,6 @@ export function MailboxApp(): ReactElement {
 	const threads = useMemo(() => groupThreads(visible), [visible]);
 
 	const toggleThreaded = useCallback(() => setThreaded((on) => !on), []);
-
-	const toggleThreadExpand = useCallback((threadKey: string) => {
-		setExpandedThreads((prev) => {
-			const next = new Set(prev);
-			if (next.has(threadKey)) {
-				next.delete(threadKey);
-			} else {
-				next.add(threadKey);
-			}
-			return next;
-		});
-	}, []);
 
 	const unifiedUnread = useMemo(() => unifiedUnreadCount(messages, folders), [messages, folders]);
 
@@ -281,6 +272,51 @@ export function MailboxApp(): ReactElement {
 		);
 	}, [activeMessage, patchFlags]);
 
+	// The intent bus as the shared helpers (object menu, `openEntity`) type it.
+	const intentDispatch = useMemo(
+		() =>
+			intentsSvc
+				? {
+						dispatch: (intent: { verb: string; payload: Record<string, unknown> }) =>
+							intentsSvc.dispatch(intent as Parameters<typeof intentsSvc.dispatch>[0]),
+					}
+				: null,
+		[intentsSvc],
+	);
+
+	const messageMenu = useCallback(
+		(message: MessageView): OpenObjectMenuOptions => ({
+			target: {
+				entityId: message.id,
+				entityType: EMAIL_TYPE_URL,
+				label: message.subject || t("list.noSubject"),
+			},
+			runtime: rt
+				? {
+						capabilities: rt.capabilities ?? [],
+						services: intentDispatch ? { intents: intentDispatch } : {},
+					}
+				: null,
+			extraItems: [
+				{
+					id: "toggle-read",
+					label: message.unread ? t("reading.markRead") : t("reading.markUnread"),
+					icon: message.unread ? IconName.Read : IconName.Inbox,
+					writes: true,
+					run: () => patchFlags(message.id, withFlag(message.flags, MailFlag.Unread, !message.unread)),
+				},
+				{
+					id: "toggle-flag",
+					label: message.flagged ? t("reading.unflag") : t("reading.flag"),
+					icon: IconName.Star,
+					writes: true,
+					run: () => patchFlags(message.id, withFlag(message.flags, MailFlag.Flagged, !message.flagged)),
+				},
+			],
+		}),
+		[rt, intentDispatch, patchFlags],
+	);
+
 	const syncAccounts = useCallback(
 		async (accountIds: readonly string[]) => {
 			if (!mailSvc || accountIds.length === 0 || syncRunRef.current) return;
@@ -414,23 +450,16 @@ export function MailboxApp(): ReactElement {
 	// re-click reuses the existing File entity instead of re-downloading.
 	const onOpenAttachment = useCallback(
 		async (partRef: string) => {
-			if (!mailSvc || !intentsSvc || !activeId) {
+			if (!mailSvc || !intentDispatch || !activeId) {
 				throw new Error("attachments unavailable");
 			}
 			const file = await mailSvc.fetchAttachment({ emailRef: activeId, partRef });
 			await openEntity(
-				{
-					services: {
-						intents: {
-							dispatch: (intent) =>
-								intentsSvc.dispatch(intent as Parameters<typeof intentsSvc.dispatch>[0]),
-						},
-					},
-				},
+				{ services: { intents: intentDispatch } },
 				{ entityId: file.fileRef, entityType: FILE_ENTITY_TYPE },
 			);
 		},
-		[mailSvc, intentsSvc, activeId],
+		[mailSvc, intentDispatch, activeId],
 	);
 
 	const onConnect = useCallback(
@@ -623,14 +652,13 @@ export function MailboxApp(): ReactElement {
 						messages={visible}
 						threads={threads}
 						threaded={threaded}
-						expandedThreads={expandedThreads}
 						activeId={activeId}
 						now={now}
 						query={query}
 						onQueryChange={setQuery}
 						onSelect={selectMessage}
 						onToggleThreaded={toggleThreaded}
-						onToggleThreadExpand={toggleThreadExpand}
+						messageMenu={messageMenu}
 						syncFailed={syncNote?.kind === SyncNoteKind.Error}
 						{...(usingVault && mailSvc && accounts.length > 0
 							? { onLoadOlder, loadingOlder, olderExhausted }

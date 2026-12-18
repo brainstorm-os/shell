@@ -5,7 +5,7 @@
  * Done stays `completedAt !== null`; won't do is the seeded Cancelled status
  * with no completion stamp. Pins the pure model, its effect on the list
  * surfaces (won't-do is "closed": hidden by default, sunk below open work,
- * never overdue, never a blocker), the row's tri-state ARIA, and the
+ * never overdue, never a blocker), the checkbox's tri-state ARIA, and the
  * explicit menu picks.
  */
 
@@ -13,7 +13,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { TaskSurface } from "../types/surface";
 import { Priority, type Task, TaskStatus } from "../types/task";
 import { completionMenuItems } from "../ui/completion-menu";
-import { renderTaskRow } from "../ui/task-row";
+import { renderCompletionToggle } from "../ui/completion-toggle";
 import { compileSurface } from "./compile-surface";
 import { blockingTasks } from "./task-dependencies";
 import {
@@ -101,47 +101,32 @@ describe("won't do is closed on every surface", () => {
 	});
 });
 
-describe("row checkbox", () => {
-	function mountRow(t: Task) {
+describe("detail checkbox (shared with the row)", () => {
+	function mountToggle(t: Task) {
 		const onToggleComplete = vi.fn();
-		const row = renderTaskRow({
-			task: t,
-			now: 0,
-			projectsById: new Map(),
-			showProjectChip: true,
-			onToggleComplete,
-			onPickIcon: vi.fn(),
-			onRenameTask: vi.fn(),
-			onOpenEdit: vi.fn(),
-			onSelectTask: vi.fn(),
-			objectMenuEnabled: false,
-		});
-		document.body.appendChild(row);
-		const toggle = row.querySelector<HTMLButtonElement>(".task-row__toggle");
-		if (!toggle) throw new Error("no toggle");
-		return { row, toggle, onToggleComplete };
+		const toggle = renderCompletionToggle(t, completionStateOf(t), onToggleComplete);
+		document.body.appendChild(toggle);
+		return { toggle, onToggleComplete };
 	}
 
 	it("exposes a tri-state checkbox: unchecked / checked / mixed, each with a state-naming label", () => {
-		const open = mountRow(task());
+		const open = mountToggle(task());
 		expect(open.toggle.getAttribute("role")).toBe("checkbox");
 		expect(open.toggle.getAttribute("aria-checked")).toBe("false");
 		expect(open.toggle.getAttribute("aria-label")).toBe("Mark “Buy milk” done");
 
-		const done = mountRow(task({ completedAt: 1 }));
+		const done = mountToggle(task({ completedAt: 1 }));
 		expect(done.toggle.getAttribute("aria-checked")).toBe("true");
-		expect(done.row.dataset.done).toBe("true");
+		expect(done.toggle.querySelector("path")).not.toBeNull();
 
-		const wontDo = mountRow(task({ statusKey: TaskStatus.Cancelled }));
+		const wontDo = mountToggle(task({ statusKey: TaskStatus.Cancelled }));
 		expect(wontDo.toggle.getAttribute("aria-checked")).toBe("mixed");
 		expect(wontDo.toggle.dataset.completion).toBe(CompletionState.WontDo);
-		expect(wontDo.row.dataset.completion).toBe(CompletionState.WontDo);
-		expect(wontDo.row.dataset.done).toBe("false");
 		expect(wontDo.toggle.getAttribute("aria-label")).toBe("“Buy milk” won’t be done — reopen");
 	});
 
-	it("clicking the toggle hands the task to the cycle handler without selecting the row", () => {
-		const { toggle, onToggleComplete } = mountRow(task());
+	it("clicking the toggle hands the task to the cycle handler", () => {
+		const { toggle, onToggleComplete } = mountToggle(task());
 		toggle.click();
 		expect(onToggleComplete).toHaveBeenCalledOnce();
 	});

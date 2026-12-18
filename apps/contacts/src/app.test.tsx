@@ -15,9 +15,11 @@
  * not happen; delete the corresponding gate and the test fails.
  */
 
+import { stubGridLayout } from "@brainstorm-os/sdk/fancy-grid/testing";
+import { BrainstormMenuProvider } from "@brainstorm-os/sdk/menus";
 import { act } from "react";
 import { type Root, createRoot } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ContactsApp } from "./app";
 
 vi.mock("@brainstorm-os/sdk/object-menu", () => ({
@@ -85,7 +87,11 @@ async function renderApp(): Promise<HTMLDivElement> {
 	document.body.appendChild(container);
 	root = createRoot(container);
 	await act(async () => {
-		root?.render(<ContactsApp />);
+		root?.render(
+			<BrainstormMenuProvider>
+				<ContactsApp />
+			</BrainstormMenuProvider>,
+		);
 	});
 	await act(async () => {
 		await Promise.resolve();
@@ -103,7 +109,7 @@ function typeInto(input: HTMLInputElement, value: string): void {
 
 /** Open the contact whose row carries `name`. */
 async function openContact(el: HTMLDivElement, name: string): Promise<void> {
-	const row = [...el.querySelectorAll<HTMLButtonElement>("button.contacts-row")].find((b) =>
+	const row = [...el.querySelectorAll<HTMLElement>(".contacts-row")].find((b) =>
 		b.textContent?.includes(name),
 	);
 	if (!row) throw new Error(`no contact row for ${name}`);
@@ -111,6 +117,12 @@ async function openContact(el: HTMLDivElement, name: string): Promise<void> {
 		row.click();
 	});
 }
+
+let restoreLayout: () => void = () => {};
+beforeAll(() => {
+	restoreLayout = stubGridLayout();
+});
+afterAll(() => restoreLayout());
 
 beforeEach(() => {
 	vi.stubGlobal("ResizeObserver", StubResizeObserver);

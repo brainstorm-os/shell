@@ -1,6 +1,6 @@
 /**
- * Bookmarks entry — mounts the React app into `#root`. Stands up the shared
- * fancy-menus runtime (object / context menus), pre-applies the persisted
+ * Bookmarks entry — mounts the React app into `#root` inside the shared
+ * fancy-menus provider (object / context menus, the grids), pre-applies the persisted
  * sidebar width before first paint, and wires the shared editor's media upload
  * (drag-drop / paste / `/image` in the bookmark detail's notes) through the
  * storage service.
@@ -8,10 +8,11 @@
 
 import "@brainstorm-os/sdk/app-theme.css";
 import "@brainstorm-os/sdk/empty-state.css";
+import "@brainstorm-os/sdk/fancy-grid.css";
 import { setEditorHost } from "@brainstorm-os/editor";
 import { initAnalytics } from "@brainstorm-os/sdk/analytics";
 import { AppErrorBoundary } from "@brainstorm-os/sdk/error-boundary";
-import { mountMenuHost } from "@brainstorm-os/sdk/menus";
+import { BrainstormMenuProvider } from "@brainstorm-os/sdk/menus";
 import { applyPersistedPanelWidth } from "@brainstorm-os/sdk/resizable";
 import { getWidgetLaunch } from "@brainstorm-os/sdk/widget";
 import { createRoot } from "react-dom/client";
@@ -44,10 +45,6 @@ function bootstrapBookmarksApp(): void {
 		defaultWidth: 248,
 	});
 
-	// Stand up the fancy-menus runtime so object / context menus open through the
-	// shared bridge (Stage 8.8).
-	mountMenuHost();
-
 	// Wire the shared editor's media upload through the storage service. Degrades
 	// to an inline data URL when absent (preview / older shell).
 	const storageSvc = getBrainstorm()?.services?.storage;
@@ -62,9 +59,14 @@ function bootstrapBookmarksApp(): void {
 
 	createRoot(root).render(
 		<AppErrorBoundary appName="bookmarks">
-			<BookmarksI18nProvider>
-				<BookmarksApp />
-			</BookmarksI18nProvider>
+			{/* The one fancy-menus root: the card list and board render their grid
+			    menus inside it, and the object / context menus open through the
+			    store it publishes (Stage 8.8). */}
+			<BrainstormMenuProvider>
+				<BookmarksI18nProvider>
+					<BookmarksApp />
+				</BookmarksI18nProvider>
+			</BrainstormMenuProvider>
 		</AppErrorBoundary>,
 	);
 }

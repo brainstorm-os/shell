@@ -7,7 +7,7 @@
  *   - Privacy mode segmented control (Off / On / Allowlist / Manual) +
  *     editable allowlist host-pattern list.
  *   - Per-app egress (last 7 days) with byte totals, top hosts, revoke.
- *   - Recent requests over the rotated audit log (24h, virtualized).
+ *   - Recent requests over the rotated audit log (24h, sortable grid).
  *   - Blocked requests (collapsed by default; same shape + reason col).
  *   - Compact preview-cache row with Clear-cache action.
  *   - Placeholder card for the future embed-providers list (Stage 9).
@@ -20,9 +20,8 @@
  * Conventions:
  *   - Every label flows through `t(key)`.
  *   - Popovers / confirms route via the shared `<Popover>` / `confirm`.
- *   - Recent + Blocked share a `<RequestsTable>` to avoid copy-paste
- *     (DRY at the second copy per CLAUDE.md).
- *   - Per-app + Recent are row-virtualized via `@tanstack/react-virtual`.
+ *   - Recent + Blocked share a `<RequestsTable>`; it and the per-app
+ *     summary are `<DataGrid>` tables (`network-egress-tables.tsx`).
  *   - Outline-on-border focus mirrors `feedback_focus_outline_replaces_border`.
  */
 
@@ -43,13 +42,11 @@ import type {
 } from "@brainstorm-os/protocol/network-wire-types";
 import {
 	EffectiveProxyKind,
-	NetworkAuditOutcome,
 	NetworkPrivacyMode,
 	NetworkProxyMode,
 } from "@brainstorm-os/protocol/network-wire-types";
 import { OsHandoffConsent } from "@brainstorm-os/sdk-types";
 import { isPublicBeta } from "@brainstorm-os/sdk/analytics";
-import { useVirtualizer } from "@tanstack/react-virtual";
 import {
 	type ChangeEvent,
 	type FormEvent,
@@ -60,9 +57,8 @@ import {
 	useState,
 } from "react";
 import type { InstalledApp } from "../../preload";
-import { AppIcon } from "../dashboard/app-icon";
 import { FeedbackDialog } from "../feedback/feedback-dialog";
-import { formatBytes, formatRelative as formatRelativeShared } from "../format/relative-time";
+import { formatBytes } from "../format/relative-time";
 import { t } from "../i18n/t";
 import { Button, ButtonSize, ButtonVariant } from "../ui/button";
 import { Checkbox } from "../ui/checkbox";
@@ -74,10 +70,8 @@ import { PopoverBodyPadding, PopoverSize } from "../ui/popover-types";
 import { Segmented } from "../ui/segmented";
 import { Select, TextField, TextFieldSize } from "../ui/text-field";
 import { BrowserPrivacyPanel } from "./browser-privacy-panel";
+import { PerAppTable, RequestsTable, formatRelative } from "./network-egress-tables";
 import "./network-egress-panel.css";
-
-const RECENT_ROW_HEIGHT = 36;
-const PER_APP_ROW_HEIGHT = 88;
 
 /** Doc-38 §Network panel "Recent requests — capped to 1000 entries". */
 const RECENT_DEFAULT_LIMIT = 1000;
@@ -1089,15 +1083,7 @@ function PerAppSection({
 	appIconById: Map<string, string | null>;
 	onRevoke: (appId: string) => Promise<void>;
 }) {
-	const scrollRef = useRef<HTMLDivElement>(null);
-	const virtualizer = useVirtualizer({
-		count: rows.length,
-		getScrollElement: () => scrollRef.current,
-		estimateSize: () => PER_APP_ROW_HEIGHT,
-		overscan: 4,
-		getItemKey: (index) => rows[index]?.appId ?? index,
-	});
-	const virtualRows = virtualizer.getVirtualItems();
+	const revoke = useCallback((appId: string) => void onRevoke(appId), [onRevoke]);
 	return (
 		<div className="network-egress__group" data-testid="network-egress-per-app">
 			<h4 className="network-egress__group-title">{t("shell.settings.network.perApp.title")}</h4>
@@ -1107,86 +1093,13 @@ function PerAppSection({
 					{t("shell.settings.network.perApp.empty")}
 				</p>
 			) : (
-				<div
-					ref={scrollRef}
-					className="network-egress__virtual network-egress__virtual--per-app"
-					style={{ maxHeight: `${Math.min(rows.length, 4) * PER_APP_ROW_HEIGHT + 8}px` }}
-				>
-					<div style={{ height: `${virtualizer.getTotalSize()}px`, position: "relative" }}>
-						{virtualRows.map((vrow) => {
-							const row = rows[vrow.index];
-							if (!row) return null;
-							return (
-								<div
-									key={row.appId}
-									style={{
-										position: "absolute",
-										top: 0,
-										left: 0,
-										width: "100%",
-										transform: `translateY(${vrow.start}px)`,
-										height: `${vrow.size}px`,
-									}}
-								>
-									<PerAppRow
-										row={row}
-										name={appNameById.get(row.appId) ?? row.appId}
-										iconSrc={appIconById.get(row.appId) ?? null}
-										onRevoke={() => onRevoke(row.appId)}
-									/>
-								</div>
-							);
-						})}
-					</div>
-				</div>
+				<PerAppTable
+					rows={rows}
+					appNameById={appNameById}
+					appIconById={appIconById}
+					onRevoke={revoke}
+				/>
 			)}
-		</div>
-	);
-}
-
-function PerAppRow({
-	row,
-	name,
-	iconSrc,
-	onRevoke,
-}: {
-	row: NetworkPerAppSummary;
-	name: string;
-	iconSrc: string | null;
-	onRevoke: () => void;
-}) {
-	const requestCountLabel = t("shell.settings.network.perApp.requestCount", {
-		count: row.requestCount,
-	});
-	return (
-		<div className="network-egress__per-app-row" data-testid={`network-egress-per-app-${row.appId}`}>
-			<AppIcon name={name} seed={row.appId} src={iconSrc} size={32} />
-			<div className="network-egress__per-app-text">
-				<span className="network-egress__per-app-name">{name}</span>
-				<span className="network-egress__per-app-meta">
-					{requestCountLabel}
-					{" · "}
-					{t("shell.settings.network.perApp.bytes", {
-						received: formatBytes(row.receivedBytes),
-						sent: formatBytes(row.sentBytes),
-					})}
-					{" · "}
-					{t("shell.settings.network.perApp.lastSeen", { when: formatRelative(row.lastSeenMs) })}
-				</span>
-				{row.topHosts.length > 0 && (
-					<span className="network-egress__per-app-hosts">
-						{row.topHosts
-							.slice(0, 5)
-							.map((h) => `${h.host} (${h.count})`)
-							.join(", ")}
-					</span>
-				)}
-			</div>
-			<IconButton
-				icon={IconName.Prohibit}
-				label={t("shell.settings.network.perApp.revoke")}
-				onClick={onRevoke}
-			/>
 		</div>
 	);
 }
@@ -1284,6 +1197,7 @@ function RecentSection({
 				appNameById={appNameById}
 				appIconById={appIconById}
 				showReason={false}
+				label={title}
 				emptyKey="shell.settings.network.recent.empty"
 				testId="network-egress-recent-table"
 			/>
@@ -1331,151 +1245,13 @@ function BlockedSection({
 					appNameById={appNameById}
 					appIconById={appIconById}
 					showReason={true}
+					label={t("shell.settings.network.blocked.title")}
 					emptyKey="shell.settings.network.blocked.empty"
 					testId="network-egress-blocked-table"
 				/>
 			)}
 		</div>
 	);
-}
-
-function RequestsTable({
-	rows,
-	appNameById,
-	appIconById,
-	showReason,
-	emptyKey,
-	testId,
-}: {
-	rows: readonly NetworkAuditRecord[];
-	appNameById: Map<string, string>;
-	appIconById: Map<string, string | null>;
-	showReason: boolean;
-	emptyKey: string;
-	testId: string;
-}) {
-	const scrollRef = useRef<HTMLDivElement>(null);
-	const virtualizer = useVirtualizer({
-		count: rows.length,
-		getScrollElement: () => scrollRef.current,
-		estimateSize: () => RECENT_ROW_HEIGHT,
-		overscan: 12,
-		getItemKey: (index) => {
-			const row = rows[index];
-			return row ? `${row.ts}|${row.appId}|${row.host}|${index}` : index;
-		},
-	});
-	if (rows.length === 0) {
-		return (
-			<p className="network-egress__empty" data-testid={`${testId}-empty`}>
-				{t(emptyKey)}
-			</p>
-		);
-	}
-	const virtualRows = virtualizer.getVirtualItems();
-	return (
-		<div
-			ref={scrollRef}
-			className="network-egress__virtual network-egress__virtual--requests"
-			data-testid={testId}
-			style={{ maxHeight: `${Math.min(rows.length, 12) * RECENT_ROW_HEIGHT + 32}px` }}
-		>
-			<div className="network-egress__table-header">
-				<span className="network-egress__col-ts">
-					{t("shell.settings.network.recent.col.timestamp")}
-				</span>
-				<span className="network-egress__col-app">{t("shell.settings.network.recent.col.app")}</span>
-				<span className="network-egress__col-method">
-					{t("shell.settings.network.recent.col.method")}
-				</span>
-				<span className="network-egress__col-host">{t("shell.settings.network.recent.col.host")}</span>
-				<span className="network-egress__col-status">
-					{t("shell.settings.network.recent.col.status")}
-				</span>
-				<span className="network-egress__col-bytes">
-					{t("shell.settings.network.recent.col.bytes")}
-				</span>
-				<span className="network-egress__col-latency">
-					{t("shell.settings.network.recent.col.latency")}
-				</span>
-				{showReason && (
-					<span className="network-egress__col-reason">
-						{t("shell.settings.network.recent.col.reason")}
-					</span>
-				)}
-			</div>
-			<div
-				className="network-egress__table-body"
-				style={{ height: `${virtualizer.getTotalSize()}px`, position: "relative" }}
-			>
-				{virtualRows.map((vrow) => {
-					const row = rows[vrow.index];
-					if (!row) return null;
-					return (
-						<div
-							key={vrow.key}
-							className={`network-egress__table-row network-egress__table-row--${row.outcome}`}
-							style={{
-								position: "absolute",
-								top: 0,
-								left: 0,
-								width: "100%",
-								transform: `translateY(${vrow.start}px)`,
-								height: `${vrow.size}px`,
-							}}
-						>
-							<span className="network-egress__col-ts" title={new Date(row.ts).toISOString()}>
-								{formatRelative(row.ts)}
-							</span>
-							<span className="network-egress__col-app">
-								<AppIcon
-									name={appNameById.get(row.appId) ?? row.appId}
-									seed={row.appId}
-									src={appIconById.get(row.appId) ?? null}
-									size={18}
-								/>
-								<span className="network-egress__col-app-name">
-									{appNameById.get(row.appId) ?? row.appId}
-								</span>
-							</span>
-							<span className="network-egress__col-method">{row.method}</span>
-							<span className="network-egress__col-host" title={row.host}>
-								{row.host}
-							</span>
-							<span className="network-egress__col-status">
-								{row.outcome === NetworkAuditOutcome.Completed
-									? row.status
-									: t(outcomeLabelKey(row.outcome))}
-							</span>
-							<span className="network-egress__col-bytes">{formatBytes(row.bytes)}</span>
-							<span className="network-egress__col-latency">
-								{row.durationMs}
-								{/* i18n-exempt — "ms" is the SI unit symbol, not localized */}ms
-							</span>
-							{showReason && (
-								<span className="network-egress__col-reason" title={row.reason}>
-									{row.reason || "—"}
-								</span>
-							)}
-						</div>
-					);
-				})}
-			</div>
-		</div>
-	);
-}
-
-function outcomeLabelKey(outcome: NetworkAuditOutcome): string {
-	switch (outcome) {
-		case NetworkAuditOutcome.Completed:
-			return "shell.settings.network.outcome.completed";
-		case NetworkAuditOutcome.Refused:
-			return "shell.settings.network.outcome.refused";
-		case NetworkAuditOutcome.Aborted:
-			return "shell.settings.network.outcome.aborted";
-		case NetworkAuditOutcome.Errored:
-			return "shell.settings.network.outcome.errored";
-	}
 }
 
 // ---------------------------------------------------------------------
@@ -1982,14 +1758,7 @@ function resolvedProxyHint(kind: EffectiveProxyKind): string {
 	}
 }
 
-export { formatBytes };
-
-/** Wraps the shared `formatRelative` with this panel's absent-sentinel ("—")
- *  and its `(ms)`-first call shape (the audit rows pass a single timestamp). */
-export function formatRelative(ms: number, now: number = Date.now()): string {
-	if (!Number.isFinite(ms) || ms <= 0) return "—";
-	return formatRelativeShared(now, ms);
-}
+export { formatBytes, formatRelative };
 
 async function exportAuditRecords(records: readonly NetworkAuditRecord[]): Promise<void> {
 	try {

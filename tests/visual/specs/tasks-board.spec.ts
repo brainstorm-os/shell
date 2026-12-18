@@ -61,11 +61,13 @@ test("tasks Board surface renders status columns + cards", async () => {
 		await tasks.locator('[data-surface="board"]').click();
 
 		// The board renders with the canonical status columns.
-		await tasks.waitForSelector(".tasks-board", { state: "visible", timeout: 10_000 });
-		const columnCount = await tasks.locator(".tasks-board__column").count();
-		expect(columnCount).toBeGreaterThanOrEqual(4); // No status + todo/in-progress/done/cancelled
+		await tasks.waitForSelector(".tasks-grid--board", { state: "visible", timeout: 10_000 });
+		const columnCount = await tasks.locator(".tasks-grid--board .fg-board-column").count();
+		expect(columnCount).toBeGreaterThanOrEqual(4); // todo / in-progress / done / cancelled
 		// At least one real task card painted (seeded vault has tasks).
-		await expect(tasks.locator(".tasks-board__card").first()).toBeVisible({ timeout: 10_000 });
+		await expect(tasks.locator(".tasks-grid--board .task-row").first()).toBeVisible({
+			timeout: 10_000,
+		});
 
 		await tasks.screenshot({ path: join(SCREENSHOT_DIR, "01-board.png"), fullPage: false });
 

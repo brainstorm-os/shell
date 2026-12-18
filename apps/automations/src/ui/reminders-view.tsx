@@ -2,12 +2,15 @@ import { type ReminderDef, completeReminder, snoozeReminder } from "@brainstorm-
 import { openCalendarPopover } from "@brainstorm-os/sdk/calendar";
 import { formatRelativeDate, formatTime } from "@brainstorm-os/sdk/date-formatters";
 import { EmptyState, EmptyStateTone } from "@brainstorm-os/sdk/empty-state";
+import { PropertyKind, type PropertySpec } from "@brainstorm-os/sdk/fancy-grid";
+import type { TFunction } from "@brainstorm-os/sdk/i18n";
 import { Icon, IconName } from "@brainstorm-os/sdk/icon";
 import { MenuAlign } from "@brainstorm-os/sdk/menus";
 import { type AnchoredMenuItem, openAnchoredMenu } from "@brainstorm-os/sdk/object-menu";
 import { SelectMenu, type SelectMenuOption } from "@brainstorm-os/sdk/select-menu";
-import { type FormEvent, type ReactElement, useMemo, useRef, useState } from "react";
-import { type AutomationsI18nKey, t } from "../i18n";
+import { type FormEvent, type ReactElement, useCallback, useMemo, useRef, useState } from "react";
+import { type AUTOMATIONS_I18N, type AutomationsI18nKey, t } from "../i18n";
+import { useAutomationsT } from "../i18n-hooks";
 import {
 	RECURRENCE_PRESETS,
 	RecurrencePreset,
@@ -17,6 +20,7 @@ import {
 	reminderStatus,
 } from "../logic/reminder-capture";
 import type { LoadedReminder } from "../storage/automation-repository";
+import { AuTable, ROW_MENU_WIDTH, type RowActions } from "./au-table";
 import { RowMenu } from "./row-menu";
 
 const SNOOZE_MS = 60 * 60 * 1000;
@@ -292,48 +296,115 @@ function Capture({
 	);
 }
 
-function ReminderRow({
-	reminder,
+function reminderActions(
+	{ id, def }: LoadedReminder,
+	now: () => number,
+	onMutate: (id: string, next: ReminderDef) => void,
+	onDelete: (id: string) => void,
+): RowActions {
+	return {
+		label: t("reminder.actions"),
+		items: [
+			{
+				label: t("reminder.done"),
+				icon: IconName.Check,
+				onSelect: () => onMutate(id, completeReminder(def, now())),
+			},
+			{
+				label: t("reminder.snooze"),
+				icon: IconName.History,
+				onSelect: () => onMutate(id, snoozeReminder(def, now() + SNOOZE_MS)),
+			},
+			{
+				label: t("reminder.delete"),
+				icon: IconName.Trash,
+				destructive: true,
+				onSelect: () => onDelete(id),
+			},
+		],
+	};
+}
+
+function reminderProperties(
+	tr: TFunction<typeof AUTOMATIONS_I18N>,
+	now: () => number,
+): PropertySpec<LoadedReminder>[] {
+	return [
+		{
+			key: "subject",
+			kind: PropertyKind.Text,
+			name: tr("reminders.column.subject"),
+			primary: true,
+			getValue: (reminder) => reminder.def.subject,
+		},
+		{
+			key: "due",
+			kind: PropertyKind.Custom,
+			name: tr("reminders.column.due"),
+			getValue: (reminder) => formatDay(reminderEffectiveDue(reminder.def, now()), now()),
+			cell: { render: (day: string) => <span className="au-row__meta">{day}</span> },
+		},
+		{
+			key: "status",
+			kind: PropertyKind.Custom,
+			name: tr("reminders.column.status"),
+			getValue: (reminder) => reminderStatus(reminder.def, now()),
+			cell: {
+				render: (status: ReminderStatus) => (
+					<span className={`au-row__status au-pill au-pill--${status}`}>
+						{t(REMINDER_STATUS_LABEL[status])}
+					</span>
+				),
+				format: (status: ReminderStatus) => t(REMINDER_STATUS_LABEL[status]),
+			},
+		},
+		{
+			key: "recurring",
+			kind: PropertyKind.Custom,
+			name: tr("reminders.column.repeat"),
+			getValue: (reminder) => Boolean(reminder.def.recurrence),
+			cell: {
+				render: (recurring: boolean) =>
+					recurring ? <span className="au-row__badge">{t("reminder.recurring")}</span> : null,
+				format: (recurring: boolean) => (recurring ? t("reminder.recurring") : ""),
+			},
+		},
+	];
+}
+
+const reminderId = (reminder: LoadedReminder): string => reminder.id;
+
+function RemindersTable({
+	reminders,
 	now,
 	onMutate,
 	onDelete,
-}: {
-	reminder: LoadedReminder;
-	now: () => number;
-	onMutate: (id: string, next: ReminderDef) => void;
-	onDelete: (id: string) => void;
-}): ReactElement {
-	const { id, def } = reminder;
-	const status = reminderStatus(def, now());
-	const items: AnchoredMenuItem[] = [
-		{
-			label: t("reminder.done"),
-			icon: IconName.Check,
-			onSelect: () => onMutate(id, completeReminder(def, now())),
+}: Pick<RemindersViewProps, "reminders" | "now" | "onMutate" | "onDelete">): ReactElement {
+	const tr = useAutomationsT();
+	const properties = useMemo(() => reminderProperties(tr, now), [tr, now]);
+	const actions = useCallback(
+		(reminder: LoadedReminder) => reminderActions(reminder, now, onMutate, onDelete),
+		[now, onMutate, onDelete],
+	);
+	const trailing = useCallback(
+		(reminder: LoadedReminder) => {
+			const { label, items } = actions(reminder);
+			return <RowMenu menuLabel={label} items={items} />;
 		},
-		{
-			label: t("reminder.snooze"),
-			icon: IconName.History,
-			onSelect: () => onMutate(id, snoozeReminder(def, now() + SNOOZE_MS)),
-		},
-		{
-			label: t("reminder.delete"),
-			icon: IconName.Trash,
-			destructive: true,
-			onSelect: () => onDelete(id),
-		},
-	];
-
+		[actions],
+	);
 	return (
-		<li className="au-row">
-			<span className="au-row__name">{def.subject}</span>
-			<span className="au-row__meta">{formatDay(reminderEffectiveDue(def, now()), now())}</span>
-			<span className={`au-row__status au-pill au-pill--${status}`}>
-				{t(REMINDER_STATUS_LABEL[status])}
-			</span>
-			{def.recurrence ? <span className="au-row__badge">{t("reminder.recurring")}</span> : null}
-			<RowMenu menuLabel={t("reminder.actions")} items={items} />
-		</li>
+		<AuTable
+			id="automations-reminders"
+			label={t("tab.reminders")}
+			records={reminders}
+			getId={reminderId}
+			properties={properties}
+			trailing={trailing}
+			trailingLabel={t("reminder.actions")}
+			trailingWidth={ROW_MENU_WIDTH}
+			actions={actions}
+		/>
 	);
 }
 
@@ -349,17 +420,12 @@ export function RemindersView(props: RemindersViewProps): ReactElement {
 					title={t("reminders.empty")}
 				/>
 			) : (
-				<ul className="au-list">
-					{reminders.map((reminder) => (
-						<ReminderRow
-							key={reminder.id}
-							reminder={reminder}
-							now={now}
-							onMutate={props.onMutate}
-							onDelete={props.onDelete}
-						/>
-					))}
-				</ul>
+				<RemindersTable
+					reminders={reminders}
+					now={now}
+					onMutate={props.onMutate}
+					onDelete={props.onDelete}
+				/>
 			)}
 		</div>
 	);

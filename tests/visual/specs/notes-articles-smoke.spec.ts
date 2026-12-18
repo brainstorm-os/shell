@@ -59,7 +59,7 @@ test("seeded feature-articles reach entities.db AND Notes' read path", async () 
 		// Wait for the Notes sidebar to populate (it depends on
 		// `vaultEntities.list()` returning + the boot-time migration
 		// kicking off without blocking).
-		await notes.waitForSelector(".notes__sidebar-list", { timeout: 30_000 });
+		await notes.waitForSelector(".notes__sidebar-scroll .fg-grid", { timeout: 30_000 });
 		await notes.waitForTimeout(3_000);
 
 		const probe = await notes.evaluate(async (ids: string[]) => {

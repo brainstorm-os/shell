@@ -1,144 +1,109 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 /**
- * KBN-S-bin — the Bin overlay's virtualized composite-listbox keyboard contract.
- * Focus stays on the list and `aria-activedescendant` tracks the active row;
- * ↑/↓ move the cursor, Enter restores the active row, Delete/Backspace purges it,
- * and the per-row Restore/Purge buttons are behind the cursor (tabindex -1), not
- * separate Tab stops.
- *
- * Assertions read `aria-activedescendant` off the list container (robust to
- * jsdom's no-layout virtualization) and the DOM-independent Enter/Delete paths;
- * scroll-into-view itself is layout-dependent and verified on the perf CI.
+ * KBN-S-bin on the Grid-2 table — the Bin's keyboard contract over the
+ * fancy-grid composite grid. Focus lands on the grid once items load and
+ * `aria-activedescendant` tracks the active cell; ↑/↓ move it, Enter restores
+ * the active row (`shell/bin.restore`), Delete/Backspace purge it after the
+ * confirm (`shell/bin.purge*`), Escape closes. The per-row Restore/Purge
+ * buttons sit in the pinned end column at tabindex -1, not as Tab stops.
  */
 
-import { getEscapeStack, installEscapeHandler } from "@brainstorm-os/sdk/a11y";
-import { act } from "react";
-import { type Root, createRoot } from "react-dom/client";
-import { type Mock, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { Bin } from "./bin";
+import "../test-support/data-grid-dom";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { BIN_ITEMS, type BinHarness, mountBin } from "../test-support/bin-harness";
 
+const confirmMock = vi.hoisted(() => vi.fn(() => Promise.resolve(true)));
 vi.mock("../ui/confirm", () => ({
-	confirm: () => Promise.resolve(true),
+	confirm: confirmMock,
 	ConfirmVariant: { Destructive: "destructive" },
 }));
 
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+describe("Bin — KBN-S-bin keyboard on the grid", () => {
+	let bin: BinHarness;
 
-const ITEMS = [
-	{ id: "i1", title: "Alpha", icon: null, deletedAt: 1_700_000_000_000 },
-	{ id: "i2", title: "Bravo", icon: null, deletedAt: 1_700_000_000_000 },
-	{ id: "i3", title: "Charlie", icon: null, deletedAt: 1_700_000_000_000 },
-];
-
-describe("Bin — KBN-S-bin virtualized listbox keyboard", () => {
-	let host: HTMLDivElement;
-	let root: Root;
-	let uninstallEscape: () => void;
-	let onClose: Mock<() => void>;
-	let restore: Mock<(id: string) => Promise<boolean>>;
-	let purge: Mock<(id: string) => Promise<boolean>>;
-
-	beforeEach(() => {
-		restore = vi.fn<(id: string) => Promise<boolean>>(() => Promise.resolve(true));
-		purge = vi.fn<(id: string) => Promise<boolean>>(() => Promise.resolve(true));
-		(window as unknown as { brainstorm: unknown }).brainstorm = {
-			bin: {
-				list: () => Promise.resolve(ITEMS),
-				restore,
-				purge,
-				empty: () => Promise.resolve(0),
-			},
-			dashboard: {
-				snapshot: () => Promise.resolve({ icons: {} }),
-				on: () => () => undefined,
-				upsertIcon: () => Promise.resolve(),
-				removeIcon: () => Promise.resolve(),
-			},
-		};
-		host = document.createElement("div");
-		document.body.appendChild(host);
-		root = createRoot(host);
-		uninstallEscape = installEscapeHandler(getEscapeStack());
-		onClose = vi.fn<() => void>();
+	beforeEach(async () => {
+		confirmMock.mockClear();
+		bin = await mountBin();
 	});
 
-	afterEach(() => {
-		uninstallEscape();
-		act(() => root.unmount());
-		host.remove();
-	});
+	afterEach(() => bin.unmount());
 
-	async function mount(): Promise<void> {
-		await act(async () => {
-			root.render(<Bin onClose={onClose} />);
-		});
-		// Flush the useBin list() microtask.
-		await act(async () => undefined);
-	}
-
-	const list = () => host.querySelector<HTMLElement>(".bin__list");
-	const activeDesc = () => list()?.getAttribute("aria-activedescendant") ?? "";
-	const press = (target: EventTarget | null, key: string) => {
-		const ev = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
-		act(() => {
-			target?.dispatchEvent(ev);
-		});
-		return ev;
+	const activeRow = () => {
+		const id = bin.grid()?.getAttribute("aria-activedescendant") ?? "";
+		return id ? (document.getElementById(id)?.closest('[role="row"]') as HTMLElement | null) : null;
 	};
+	const activeTitle = () => activeRow()?.querySelector(".bin__row-title")?.textContent ?? null;
 
-	it("is a hook-stamped vertical listbox with a live aria-activedescendant", async () => {
-		await mount();
-		expect(list()?.getAttribute("role")).toBe("listbox");
-		expect(list()?.getAttribute("aria-orientation")).toBe("vertical");
-		// Focus is on the container; the active row is tracked via activedescendant.
-		expect(list()?.tabIndex).toBe(0);
-		expect(activeDesc()).not.toBe("");
-		// NOTE: per-row rendering (role="option" + tabindex -1 rows, action buttons
-		// at tabindex -1) is layout-dependent — the virtualizer renders zero rows
-		// under jsdom (no layout/height). The `getItemProps` / `tabIndex={-1}` wiring
-		// is verified by review + the perf-CI Playwright pass, not here.
+	it("is a labelled, multiselectable grid with a row per deleted object", () => {
+		expect(bin.grid()?.getAttribute("aria-label")).toBe("Bin");
+		expect(bin.grid()?.getAttribute("aria-multiselectable")).toBe("true");
+		expect(bin.grid()?.tabIndex).toBe(0);
+		expect(bin.rows().map((r) => r.querySelector(".bin__row-title")?.textContent)).toEqual(
+			BIN_ITEMS.map((i) => i.title),
+		);
 	});
 
-	it("ArrowDown / ArrowUp move the active row via aria-activedescendant", async () => {
-		await mount();
-		expect(activeDesc()).toMatch(/-0$/);
-		press(list(), "ArrowDown");
-		expect(activeDesc()).toMatch(/-1$/);
-		press(list(), "ArrowUp");
-		expect(activeDesc()).toMatch(/-0$/);
+	it("focuses the grid on open, after the items load", () => {
+		expect(document.activeElement).toBe(bin.grid());
+		expect(bin.host.querySelector(".bin__panel")?.contains(document.activeElement)).toBe(true);
+	});
+
+	it("ArrowDown / ArrowUp move the active row", async () => {
+		await bin.press(bin.grid(), "ArrowDown");
+		expect(activeTitle()).toBe("Alpha");
+		await bin.press(bin.grid(), "ArrowDown");
+		expect(activeTitle()).toBe("Bravo");
+		await bin.press(bin.grid(), "ArrowUp");
+		expect(activeTitle()).toBe("Alpha");
 	});
 
 	it("Enter restores the active row", async () => {
-		await mount();
-		await act(async () => {
-			list()?.dispatchEvent(
-				new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
-			);
-		});
-		expect(restore).toHaveBeenCalledWith("i1");
+		await bin.press(bin.grid(), "ArrowDown");
+		await bin.press(bin.grid(), "Enter");
+		expect(bin.restore).toHaveBeenCalledWith("i1");
 	});
 
-	it("Delete purges the active row", async () => {
-		await mount();
-		press(list(), "ArrowDown"); // cursor → i2
-		await act(async () => {
-			list()?.dispatchEvent(
-				new KeyboardEvent("keydown", { key: "Delete", bubbles: true, cancelable: true }),
-			);
-		});
-		// onPurge awaits confirm() (mocked true) then calls purge.
-		await act(async () => undefined);
-		expect(purge).toHaveBeenCalledWith("i2");
+	it("Enter does nothing before a row is active", async () => {
+		await bin.press(bin.grid(), "Enter");
+		expect(bin.restore).not.toHaveBeenCalled();
 	});
 
-	it("focus-traps + focuses the list on open (after items load) and closes on Escape", async () => {
-		await mount();
-		const panel = host.querySelector(".bin__panel");
-		expect(panel?.contains(document.activeElement)).toBe(true);
-		// The list is focused once items have loaded, so ↑/↓ work immediately
-		// (the focus-on-open effect waits for the async-loaded list to render).
-		expect(document.activeElement).toBe(list());
-		press(document, "Escape");
-		expect(onClose).toHaveBeenCalledTimes(1);
+	it("Delete purges the active row through the confirm", async () => {
+		await bin.press(bin.grid(), "ArrowDown");
+		await bin.press(bin.grid(), "ArrowDown");
+		await bin.press(bin.grid(), "Delete");
+		expect(confirmMock).toHaveBeenCalledTimes(1);
+		expect(bin.purge).toHaveBeenCalledWith("i2");
+	});
+
+	it("Backspace purges too, and a declined confirm purges nothing", async () => {
+		confirmMock.mockResolvedValueOnce(false);
+		await bin.press(bin.grid(), "ArrowDown");
+		await bin.press(bin.grid(), "Backspace");
+		expect(confirmMock).toHaveBeenCalledTimes(1);
+		expect(bin.purge).not.toHaveBeenCalled();
+	});
+
+	it("keeps per-row actions out of the Tab order and wires them per row", async () => {
+		const restoreBravo = bin.button("Restore Bravo", '[data-pin="end"]');
+		expect(restoreBravo?.tabIndex).toBe(-1);
+		await bin.press(null, "");
+		restoreBravo?.click();
+		await bin.press(null, "");
+		expect(bin.restore).toHaveBeenCalledWith("i2");
+		bin.button("Permanently delete Charlie", '[data-pin="end"]')?.click();
+		await bin.press(null, "");
+		expect(bin.purge).toHaveBeenCalledWith("i3");
+	});
+
+	it("Enter on a row's own button stays with the button", async () => {
+		await bin.press(bin.grid(), "ArrowDown");
+		await bin.press(bin.button("Restore Charlie", '[data-pin="end"]'), "Enter");
+		expect(bin.restore).not.toHaveBeenCalled();
+	});
+
+	it("closes on Escape", async () => {
+		await bin.press(document, "Escape");
+		expect(bin.onClose).toHaveBeenCalledTimes(1);
 	});
 });

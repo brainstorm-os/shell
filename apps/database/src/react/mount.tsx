@@ -10,21 +10,27 @@
  * tree — no separate ImperativeBridge middleware).
  */
 
+import { BrainstormMenuProvider } from "@brainstorm-os/sdk/menus";
 import { type ReactElement, type ReactNode, createElement } from "react";
 import { type Root, createRoot } from "react-dom/client";
 
 /** Single persistent root per host. Re-mount only when the host element
  *  itself changes — re-rendering the same host reuses the same root, so
- *  React state and dnd sensors survive across `renderActiveView` calls. */
+ *  React state and dnd sensors survive across `renderActiveView` calls.
+ *
+ *  The root is also the app's one menu provider: the data grid registers
+ *  its menus through React context, so the provider has to wrap it, and the
+ *  imperative openers (object menus, the sidebar) reach the same store
+ *  through the active-store singleton the provider publishes. */
 let active: { host: HTMLElement; root: Root } | null = null;
 
-export function mountReactRoot(host: HTMLElement, element: ReactElement): void {
+export function mountReactRoot(host: HTMLElement, element: ReactElement | null): void {
 	if (!active || active.host !== host) {
 		if (active) active.root.unmount();
 		host.replaceChildren();
 		active = { host, root: createRoot(host) };
 	}
-	active.root.render(element);
+	active.root.render(createElement(BrainstormMenuProvider, null, element));
 }
 
 export function unmountReactRoot(): void {

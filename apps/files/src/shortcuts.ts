@@ -85,6 +85,11 @@ const DEFAULT_CHORDS: Record<ActionId, string | null> = {
 	[ActionId.PopoverClose]: "Escape",
 };
 
+/** Handled by the folder-contents list while it has focus, ahead of the
+ *  app-level bindings above: Enter opens the row under the cursor, as a
+ *  double-click does (the app-level Enter → Rename applies everywhere else). */
+export const CONTENT_LIST_OPEN_CHORD = "Enter";
+
 /** The default chord for an action id, or `null` when intentionally
  *  unbound. The SDK `useShortcut` hook is the consumer. */
 export function chordFor(id: ActionId): string | null {

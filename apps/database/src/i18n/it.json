@@ -292,6 +292,8 @@
   "brainstorm.database.grid.rowNumberAria": "Numero di riga",
   "brainstorm.database.grid.nameColumn": "Nome",
   "brainstorm.database.grid.open": "Apri",
+  "brainstorm.database.grid.dependsOn": "Dipende da",
+  "brainstorm.database.grid.dragObject": "Trascina {name} in un'altra app",
   "brainstorm.database.board.collapseGroup": "Comprimi “{group}”",
   "brainstorm.database.board.expandGroup": "Espandi “{group}”",
   "brainstorm.database.status.movedCard": "Scheda spostata",

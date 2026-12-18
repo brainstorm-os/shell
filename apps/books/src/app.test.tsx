@@ -8,16 +8,22 @@
  * assert the React shell around them.
  */
 
-import { openAnchoredMenu } from "@brainstorm-os/sdk/object-menu";
+import { stubGridLayout } from "@brainstorm-os/sdk/fancy-grid/testing";
+import { BrainstormMenuProvider } from "@brainstorm-os/sdk/menus";
+import {
+	type OpenObjectMenuOptions,
+	openAnchoredMenu,
+	openObjectMenu,
+} from "@brainstorm-os/sdk/object-menu";
 import { act } from "react";
 import { type Root, createRoot } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { BooksApp } from "./app";
 import { buildConverterEpub, buildZip } from "./logic/zip-fixture";
 
 vi.mock("@brainstorm-os/sdk/object-menu", () => ({
 	openAnchoredMenu: vi.fn(),
-	openObjectMenu: vi.fn(),
+	openObjectMenu: vi.fn(() => Promise.resolve()),
 	closeObjectMenu: vi.fn(),
 	ObjectMenuMoreButton: () => null,
 	ObjectMenuTrigger: ({ children }: { children: unknown }) => children,
@@ -93,12 +99,36 @@ async function renderApp(): Promise<HTMLDivElement> {
 	document.body.appendChild(container);
 	root = createRoot(container);
 	await act(async () => {
-		root?.render(<BooksApp />);
+		root?.render(
+			<BrainstormMenuProvider>
+				<BooksApp />
+			</BrainstormMenuProvider>,
+		);
 	});
 	await act(async () => {
 		await Promise.resolve();
 	});
 	return container;
+}
+
+let restoreLayout: () => void = () => {};
+beforeAll(() => {
+	restoreLayout = stubGridLayout();
+});
+afterAll(() => restoreLayout());
+
+/** The library's rows in display order, each under the section heading above it. */
+function librarySections(el: HTMLElement): { label: string; rows: HTMLElement[] }[] {
+	const sections: { label: string; rows: HTMLElement[] }[] = [];
+	for (const line of el.querySelectorAll<HTMLElement>(".books__library .fg-body > *")) {
+		if (line.matches(".fg-group")) {
+			const toggle = line.querySelector(".fg-group-toggle");
+			const count = toggle?.querySelector(".fg-group-count")?.textContent ?? "";
+			const label = (toggle?.textContent ?? "").slice(0, -count.length || undefined);
+			sections.push({ label, rows: [] });
+		} else if (line.matches(".fg-list-row")) sections.at(-1)?.rows.push(line);
+	}
+	return sections;
 }
 
 beforeEach(() => {
@@ -156,7 +186,7 @@ describe("BooksApp shelf", () => {
 	it("selecting an EPUB book surfaces the not-built-yet notice instead of the sample", async () => {
 		installShell([bookRow("b2", "Refactoring", "epub")]);
 		const el = await renderApp();
-		const row = el.querySelector<HTMLButtonElement>(".books__row");
+		const row = el.querySelector<HTMLElement>(".books__row");
 		await act(async () => {
 			row?.click();
 		});
@@ -223,7 +253,7 @@ describe("BooksApp — the read-only lock", () => {
 		installShell([bookRow("b1", "Deep Work", "pdf", "Cal Newport")]);
 		const el = await renderApp();
 		await act(async () => {
-			el.querySelector<HTMLButtonElement>(".books__row")?.click();
+			el.querySelector<HTMLElement>(".books__row")?.click();
 		});
 		const lock = el.querySelector<HTMLButtonElement>(".bs-lock-button");
 		expect(lock).not.toBeNull();
@@ -234,7 +264,7 @@ describe("BooksApp — the read-only lock", () => {
 		installShell([bookRow("b1", "Deep Work", "pdf", "Cal Newport", true)]);
 		const el = await renderApp();
 		await act(async () => {
-			el.querySelector<HTMLButtonElement>(".books__row")?.click();
+			el.querySelector<HTMLElement>(".books__row")?.click();
 		});
 		expect(el.querySelector<HTMLButtonElement>(".bs-lock-button")?.getAttribute("aria-pressed")).toBe(
 			"true",
@@ -247,7 +277,7 @@ describe("BooksApp — the read-only lock", () => {
 		installShell([bookRow("b1", "Deep Work", "pdf", "Cal Newport")]);
 		const el = await renderApp();
 		await act(async () => {
-			el.querySelector<HTMLButtonElement>(".books__row")?.click();
+			el.querySelector<HTMLElement>(".books__row")?.click();
 		});
 		await act(async () => {
 			el.querySelector<HTMLButtonElement>(".bs-lock-button")?.click();
@@ -268,7 +298,7 @@ describe("BooksApp — the read-only lock", () => {
 		installShell([bookRow("b1", "Deep Work", "pdf", "Cal Newport", true)]);
 		const el = await renderApp();
 		await act(async () => {
-			el.querySelector<HTMLButtonElement>(".books__row")?.click();
+			el.querySelector<HTMLElement>(".books__row")?.click();
 		});
 		const update = (
 			window as unknown as {
@@ -280,6 +310,71 @@ describe("BooksApp — the read-only lock", () => {
 			el.querySelector<HTMLButtonElement>(".bs-lock-button")?.click();
 		});
 		expect(update).toHaveBeenCalledWith("b1", { locked: false });
+	});
+});
+
+// Grid-5 — every library row carries the shared object menu (right-click),
+// acting on THAT book through the same gates as the header ⋯.
+describe("BooksApp — library row menu", () => {
+	function entities(): Record<"update" | "delete", ReturnType<typeof vi.fn>> {
+		return (
+			window as unknown as {
+				brainstorm: { services: { entities: Record<"update" | "delete", ReturnType<typeof vi.fn>> } };
+			}
+		).brainstorm.services.entities;
+	}
+
+	async function rowMenu(el: HTMLElement, title: string): Promise<OpenObjectMenuOptions> {
+		const row = [...el.querySelectorAll<HTMLElement>(".books__library .fg-list-row")].find((r) =>
+			r.textContent?.includes(title),
+		);
+		vi.mocked(openObjectMenu).mockClear();
+		await act(async () => {
+			row?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+		});
+		const options = vi.mocked(openObjectMenu).mock.calls[0]?.[1];
+		if (!options) throw new Error(`no menu for ${title}`);
+		return options;
+	}
+
+	it("removes the right-clicked book, not the open one", async () => {
+		installShell([bookRow("b1", "Deep Work", "pdf"), bookRow("b2", "Refactoring", "epub")]);
+		const el = await renderApp();
+		await act(async () => {
+			el.querySelector<HTMLElement>(".books__row")?.click();
+		});
+		const options = await rowMenu(el, "Refactoring");
+		expect(options.target?.entityId).toBe("b2");
+		expect(options.omitOpen).toBeUndefined();
+		await act(async () => {
+			await options.onRemove?.();
+		});
+		expect(entities().delete).toHaveBeenCalledWith("b2");
+		expect(entities().delete).not.toHaveBeenCalledWith("b1");
+	});
+
+	it("refuses to remove a locked book and offers to unlock it", async () => {
+		installShell([bookRow("b1", "Deep Work", "pdf"), bookRow("b2", "Refactoring", "epub", "", true)]);
+		const el = await renderApp();
+		const options = await rowMenu(el, "Refactoring");
+		expect(options.locked).toBe(true);
+		await act(async () => {
+			await options.onRemove?.();
+			await options.onToggleLock?.();
+		});
+		expect(entities().delete).not.toHaveBeenCalled();
+		expect(entities().update).toHaveBeenCalledWith("b2", { locked: false });
+	});
+
+	it("gives the open book's row the header menu", async () => {
+		installShell([bookRow("b1", "Deep Work", "pdf")]);
+		const el = await renderApp();
+		await act(async () => {
+			el.querySelector<HTMLElement>(".books__row")?.click();
+		});
+		const options = await rowMenu(el, "Deep Work");
+		expect(options.target?.entityId).toBe("b1");
+		expect(options.omitOpen).toBe(true);
 	});
 });
 
@@ -368,7 +463,7 @@ function installBookWithFile(args: {
 }
 
 async function openFirstBook(el: HTMLElement): Promise<void> {
-	const row = el.querySelector<HTMLButtonElement>(".books__row");
+	const row = el.querySelector<HTMLElement>(".books__row");
 	await act(async () => {
 		row?.click();
 	});
@@ -575,7 +670,7 @@ describe("BooksApp library progress with two same-titled books", () => {
 	}
 
 	async function clickRow(el: HTMLElement, index: number): Promise<void> {
-		const row = el.querySelectorAll<HTMLButtonElement>(".books__row")[index];
+		const row = el.querySelectorAll<HTMLElement>(".books__row")[index];
 		await act(async () => {
 			row?.click();
 		});
@@ -584,7 +679,7 @@ describe("BooksApp library progress with two same-titled books", () => {
 
 	function rowProgress(el: HTMLElement): Record<string, string> {
 		const out: Record<string, string> = {};
-		for (const row of el.querySelectorAll<HTMLElement>(".books__row")) {
+		for (const row of el.querySelectorAll<HTMLElement>(".books__library .fg-list-row")) {
 			const key = row.getAttribute("aria-current") === "true" ? "open" : "other";
 			out[key] = row.querySelector(".books__row-progress")?.textContent ?? "";
 		}
@@ -707,11 +802,11 @@ describe("BooksApp library progress with two same-titled books", () => {
 		const { rows, update } = installTwoBooks();
 		const el = await renderApp();
 		await clickRow(el, 0);
-		const firstOpen = el.querySelector(".books__row--active");
+		const firstOpen = el.querySelector('.fg-list-row[aria-current="true"] .books__row');
 		expect(firstOpen).not.toBeNull();
 		// Open the OTHER book and read on.
-		const other = [...el.querySelectorAll<HTMLButtonElement>(".books__row")].findIndex(
-			(row) => !row.classList.contains("books__row--active"),
+		const other = [...el.querySelectorAll<HTMLElement>(".books__library .fg-list-row")].findIndex(
+			(row) => row.getAttribute("aria-current") !== "true",
 		);
 		await clickRow(el, other);
 		const next = el.querySelectorAll<HTMLButtonElement>(".books__nav-btn")[1];
@@ -738,10 +833,10 @@ describe("BooksApp library progress with two same-titled books", () => {
 		expect(shown.other).not.toBe(shown.open);
 		expect(shown.other).toBe("");
 		// The unopened book stays under "Not started"; only the read one moved.
-		const groups = [...el.querySelectorAll(".books__library-group")].map((group) => ({
-			label: group.querySelector(".books__library-section")?.textContent,
-			rows: group.querySelectorAll(".books__row").length,
-			open: group.querySelector(".books__row--active") !== null,
+		const groups = librarySections(el).map((section) => ({
+			label: section.label,
+			rows: section.rows.length,
+			open: section.rows.some((row) => row.getAttribute("aria-current") === "true"),
 		}));
 		expect(groups).toEqual([
 			{ label: "Today", rows: 1, open: true },

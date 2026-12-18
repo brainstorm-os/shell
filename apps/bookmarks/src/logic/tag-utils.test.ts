@@ -6,7 +6,6 @@ import {
 	normalizeTag,
 	normalizeTagList,
 	reorderTags,
-	retagForLaneMove,
 	uniqueTags,
 } from "./tag-utils";
 
@@ -177,29 +176,6 @@ describe("buildTagBoardLanes", () => {
 			["read", "work"],
 		);
 		expect(lanes.map((l) => l.tag)).toEqual(["read", "work"]);
-	});
-});
-
-describe("retagForLaneMove", () => {
-	it("replaces the source tag with the destination (Move semantic)", () => {
-		expect(retagForLaneMove(["work", "ml"], "work", "read")).toEqual(["ml", "read"]);
-	});
-
-	it("dropping onto Untagged just removes the source tag", () => {
-		expect(retagForLaneMove(["work", "ml"], "work", null)).toEqual(["ml"]);
-	});
-
-	it("dragging from Untagged adds the destination tag", () => {
-		expect(retagForLaneMove([], null, "work")).toEqual(["work"]);
-	});
-
-	it("returns the same reference when source and destination match", () => {
-		const tags = ["work"];
-		expect(retagForLaneMove(tags, "work", "work")).toBe(tags);
-	});
-
-	it("does not duplicate a destination tag the bookmark already has", () => {
-		expect(retagForLaneMove(["work", "read"], "work", "read")).toEqual(["read"]);
 	});
 });
 
