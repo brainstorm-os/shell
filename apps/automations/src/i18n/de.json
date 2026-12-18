@@ -238,5 +238,15 @@
   "runs.trace.durationMs": "{ms} ms",
   "runs.trace.outcome.ok": "OK",
   "runs.trace.outcome.error": "Fehler",
-  "runs.trace.outcome.denied": "Abgelehnt"
+  "runs.trace.outcome.denied": "Abgelehnt",
+  "workflows.column.name": "Workflow",
+  "workflows.column.steps": "Schritte",
+  "workflows.column.status": "Status",
+  "reminders.column.subject": "Erinnerung",
+  "reminders.column.due": "Fällig",
+  "reminders.column.status": "Status",
+  "reminders.column.repeat": "Wiederholung",
+  "runs.column.workflow": "Workflow",
+  "runs.column.status": "Status",
+  "runs.column.triggered": "Ausgelöst"
 }

@@ -238,5 +238,15 @@
   "builder.trigger.webhook.localUrl": "URL local",
   "builder.trigger.webhook.publicUrl": "URL pública",
   "builder.trigger.webhook.copy": "Copiar",
-  "builder.trigger.webhook.rotate": "Renovar secreto"
+  "builder.trigger.webhook.rotate": "Renovar secreto",
+  "workflows.column.name": "Flujo de trabajo",
+  "workflows.column.steps": "Pasos",
+  "workflows.column.status": "Estado",
+  "reminders.column.subject": "Recordatorio",
+  "reminders.column.due": "Vencimiento",
+  "reminders.column.status": "Estado",
+  "reminders.column.repeat": "Repetición",
+  "runs.column.workflow": "Flujo de trabajo",
+  "runs.column.status": "Estado",
+  "runs.column.triggered": "Activado"
 }
