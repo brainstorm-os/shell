@@ -89,6 +89,7 @@ import {
 import { createAddIconGlyph } from "@brainstorm-os/sdk/picker-host";
 import { getWidgetLaunch } from "@brainstorm-os/sdk/widget";
 import "@brainstorm-os/sdk/presence-stack.css";
+import { type QueryStore, createQueryStore } from "@brainstorm-os/react-yjs";
 import { renderPresenceHeader } from "@brainstorm-os/sdk/presence-stack";
 import { type EntityTitleSource, PropertiesProvider } from "@brainstorm-os/sdk/property-ui";
 import { formatScalar } from "@brainstorm-os/sdk/property-ui/pure";
@@ -481,8 +482,7 @@ type PersistedState = {
 let statusTimer: ReturnType<typeof setTimeout> | null = null;
 let sidebarToggle: PanelToggleButtonHandle | null = null;
 let inspectorToggle: PanelToggleButtonHandle | null = null;
-let vaultReloadTimer: ReturnType<typeof setTimeout> | null = null;
-let lastVaultSignature: string | null = null;
+let vaultStore: QueryStore<VaultSnapshot | null> | null = null;
 let persistTimer: ReturnType<typeof setTimeout> | null = null;
 /** Vault-catalog PropertyDefs cached for the column-adder picker
  *  (9.3.5.U.b). Refreshed lazily via `loadVaultProperties` — driven by
@@ -5414,11 +5414,6 @@ function announceRuntime(state: AppState): void {
 			// chips from the real dictionaries (not the demo fallback).
 			await loadVaultProperties(state);
 			await loadVaultEntities(state);
-			// Subscribe to vault-entities staleness signals so the list
-			// reflects new notes / mentions without a manual refresh.
-			// Mirrors the Graph app's wiring; both apps share the same
-			// `app:vault-entities-changed` channel through the preload.
-			subscribeVaultEntitiesUpdates(state);
 			subscribeVaultPropertiesUpdates(state);
 		})();
 	});
@@ -5432,20 +5427,6 @@ function announceRuntime(state: AppState): void {
 		if (verb !== IntentVerb.Open) return;
 		const entityId = typeof payload?.entityId === "string" ? payload.entityId : null;
 		if (entityId) applyOpenEntitySelection(state, entityId);
-	});
-}
-
-function subscribeVaultEntitiesUpdates(state: AppState): void {
-	const runtime = getRuntime();
-	const onChange = runtime?.services?.vaultEntities?.onChange;
-	if (!onChange) return;
-	// B6.3 fans a stale signal on *every* note/task write in *any* app.
-	// Debounce (trailing, mirrors `schedulePersist`'s 400 ms) so a burst
-	// of cross-app writes coalesces into one rebuild instead of tearing
-	// down the stage per keystroke; `loadVaultEntities` additionally
-	// short-circuits when the snapshot signature is unchanged.
-	onChange.call(runtime?.services?.vaultEntities, () => {
-		scheduleVaultReload(state);
 	});
 }
 
@@ -5789,18 +5770,10 @@ function subscribeVaultPropertiesUpdates(state: AppState): void {
 	});
 }
 
-function scheduleVaultReload(state: AppState): void {
-	if (vaultReloadTimer) clearTimeout(vaultReloadTimer);
-	vaultReloadTimer = setTimeout(() => {
-		vaultReloadTimer = null;
-		void loadVaultEntities(state);
-	}, 250);
-}
-
 /** Cheap O(E+L) fingerprint of a vault snapshot — counts + freshest
  *  timestamps + distinct-type count. Equal signature ⇒ nothing the
- *  Database renders changed, so the rebuild (full nav + stage
- *  `replaceChildren`) is skipped. Catches the common "a sibling app
+ *  Database renders changed, so the store keeps its snapshot and the
+ *  rebuild is skipped. Catches the common "a sibling app
  *  wrote, but not a type/row/timestamp we surface" fan-out. */
 function snapshotSignature(snapshot: VaultSnapshot): string {
 	let maxUpdated = 0;
@@ -5824,25 +5797,46 @@ function isVaultDerivedViewId(id: string): boolean {
 	return id.startsWith("view_vault_");
 }
 
+/** The live vault snapshot, on the shared query store: it debounces the
+ *  coarse `vaultEntities.onChange` signal, drops a superseded `list()`, and
+ *  skips a reload whose signature is unchanged. Created on first use, with
+ *  the one listener that lays the snapshot onto the app. */
+function vaultEntitiesStore(state: AppState): QueryStore<VaultSnapshot | null> | null {
+	if (vaultStore) return vaultStore;
+	const service = getRuntime()?.services?.vaultEntities;
+	if (!service) return null;
+	vaultStore = createQueryStore<VaultSnapshot | null>({
+		initial: null,
+		load: () => service.list(),
+		subscribe: (onInvalidate) => {
+			const sub = service.onChange?.call(service, onInvalidate);
+			return () => sub?.unsubscribe();
+		},
+		equals: (a, b) => (a && b ? snapshotSignature(a) === snapshotSignature(b) : a === b),
+		onError: (error) => {
+			const message = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+			console.warn("[database] vaultEntities.list failed:", error);
+			setStatus(t("brainstorm.database.status.vaultLoadFailed", { message }), "warn");
+		},
+	});
+	const store = vaultStore;
+	store.subscribe(() => {
+		const snapshot = store.getSnapshot();
+		if (!snapshot) return;
+		applyVaultSnapshot(state, snapshot);
+		void refreshSourceIds(state);
+	});
+	return store;
+}
+
+/** Re-read the vault now (after a local write that must show at once). */
 async function loadVaultEntities(state: AppState): Promise<void> {
-	const runtime = getRuntime();
-	const service = runtime?.services?.vaultEntities;
-	if (!service) {
+	const store = vaultEntitiesStore(state);
+	if (!store) {
 		setStatus(t("brainstorm.database.status.noVaultConnected"), "warn");
 		return;
 	}
-	try {
-		const snapshot = await service.list();
-		const sig = snapshotSignature(snapshot);
-		if (sig === lastVaultSignature) return; // nothing we render changed
-		lastVaultSignature = sig;
-		applyVaultSnapshot(state, snapshot);
-		void refreshSourceIds(state);
-	} catch (error) {
-		const message = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
-		console.warn("[database] vaultEntities.list failed:", error);
-		setStatus(t("brainstorm.database.status.vaultLoadFailed", { message }), "warn");
-	}
+	await store.refresh();
 }
 
 /** Swap the app onto real vault data: derive `byType` Lists from the
