@@ -3,7 +3,6 @@ import { ColumnWrap } from "../types/list-view";
 import {
 	TITLE_COLUMN_ID,
 	columnHeaderLabel,
-	columnWraps,
 	patchColumn,
 	propertyColumns,
 	setColumnPresentation,
@@ -48,12 +47,7 @@ describe("column-layout (9.12.29)", () => {
 		expect(cleared[0]).toEqual({ propertyId: "a", visible: true });
 	});
 
-	it("resolves the wrap override and the header label", () => {
-		expect(columnWraps({ propertyId: "a", visible: true }, true)).toBe(true);
-		expect(columnWraps({ propertyId: "a", visible: true, wrap: ColumnWrap.NoWrap }, true)).toBe(
-			false,
-		);
-		expect(columnWraps({ propertyId: "a", visible: true, wrap: ColumnWrap.Wrap }, false)).toBe(true);
+	it("resolves the header label", () => {
 		expect(columnHeaderLabel({ propertyId: "a", visible: true, label: "A" }, "Alpha")).toBe("A");
 		expect(columnHeaderLabel({ propertyId: "a", visible: true }, "Alpha")).toBe("Alpha");
 	});

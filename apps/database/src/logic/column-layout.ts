@@ -6,7 +6,7 @@
  * (cards, list rows, export) read `propertyColumns` and never see it.
  */
 
-import { type ColumnSpec, ColumnWrap } from "../types/list-view";
+import type { ColumnSpec, ColumnWrap } from "../types/list-view";
 
 export const TITLE_COLUMN_ID = "__title__";
 
@@ -58,13 +58,6 @@ export function setColumnPresentation(
 			...(wrap ? { wrap } : {}),
 		};
 	});
-}
-
-/** Whether a column's cells wrap: its own override, else the view setting. */
-export function columnWraps(column: ColumnSpec, viewWrap: boolean): boolean {
-	if (column.wrap === ColumnWrap.Wrap) return true;
-	if (column.wrap === ColumnWrap.NoWrap) return false;
-	return viewWrap;
 }
 
 /** The header label: the per-view alias, else the resolved name. */

@@ -245,14 +245,6 @@ export function formatDateTime(ms: number): string {
 	});
 }
 
-export function formatDayLabel(ms: number): string {
-	return new Date(ms).toLocaleDateString(undefined, {
-		weekday: "short",
-		month: "short",
-		day: "numeric",
-	});
-}
-
 /** Per-object icon: the object's OWN `properties.icon` if set, else `null`
  *  (NO type-default fallback, NO sized empty slot). Per
  *  [[feedback_no_default_type_icon_fallback]] (project-wide rule, not

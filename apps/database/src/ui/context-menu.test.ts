@@ -116,10 +116,12 @@ describe("Database per-object stage menu is the shared object menu (B-1 parity)"
 		// DND-6 — the right-click listener and the Shift+F10 chord share ONE
 		// builder (`openRowObjectMenu(state, entity, point)`), so the click point
 		// flows through `point` rather than an inline `{x: event.clientX, …}`.
+		// The data grid's right-click reuses the same options
+		// (`rowObjectMenuOptions`) through the fancy-grid bridge.
 		expect(APP_SRC).toMatch(
 			/openRowObjectMenu\(state,\s*entity,\s*\{\s*x:\s*event\.clientX,\s*y:\s*event\.clientY\s*\}\s*\)/,
 		);
-		expect(APP_SRC).toMatch(/openObjectMenu\(point,\s*\{/);
+		expect(APP_SRC).toMatch(/openObjectMenu\(point,\s*rowObjectMenuOptions\(state,\s*entity\)\)/);
 		expect(APP_SRC).toMatch(
 			/target:\s*\{\s*entityId:\s*entity\.id,\s*entityType:\s*entity\.type\s*\}\s*,\s*runtime,/,
 		);

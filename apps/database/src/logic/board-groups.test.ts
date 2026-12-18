@@ -8,7 +8,6 @@ import {
 	cellMovePatch,
 	collapseAllPatch,
 	laneCells,
-	manualGroupOrderActive,
 	orderBoardGroups,
 	toggleCollapsed,
 } from "./board-groups";
@@ -44,11 +43,6 @@ describe("orderBoardGroups", () => {
 		expect(desc.map((g) => g.key)).toEqual(["b", "c", null, "a"]);
 		const asc = orderBoardGroups(groups, { groupOrderMode: GroupOrderMode.CountAsc });
 		expect(asc.map((g) => g.key)).toEqual(["a", null, "b", "c"]);
-	});
-
-	it("disables manual reorder in count modes", () => {
-		expect(manualGroupOrderActive({})).toBe(true);
-		expect(manualGroupOrderActive({ groupOrderMode: GroupOrderMode.CountAsc })).toBe(false);
 	});
 });
 

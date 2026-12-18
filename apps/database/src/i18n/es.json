@@ -292,6 +292,8 @@
   "brainstorm.database.grid.rowNumberAria": "Número de fila",
   "brainstorm.database.grid.nameColumn": "Nombre",
   "brainstorm.database.grid.open": "Abrir",
+  "brainstorm.database.grid.dependsOn": "Depende de",
+  "brainstorm.database.grid.dragObject": "Arrastrar {name} a otra app",
   "brainstorm.database.board.collapseGroup": "Contraer “{group}”",
   "brainstorm.database.board.expandGroup": "Expandir “{group}”",
   "brainstorm.database.status.movedCard": "Tarjeta movida",

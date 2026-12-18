@@ -44,13 +44,6 @@ export function orderBoardGroups<G extends BoardGroup>(
 		.map((x) => x.g);
 }
 
-/** True when column drag-reorder applies — a count mode owns the order. */
-export function manualGroupOrderActive(
-	layout: Pick<BoardLayoutOptions, "groupOrderMode">,
-): boolean {
-	return (layout.groupOrderMode ?? GroupOrderMode.Default) === GroupOrderMode.Default;
-}
-
 /** Swimlanes for a board: the rows bucketed by `swimlaneBy` (option rank via
  *  `orderFor`, labels via `labelFor` — the same resolvers the columns use). */
 export function buildSwimlanes(
