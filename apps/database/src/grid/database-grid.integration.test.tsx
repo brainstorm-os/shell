@@ -118,6 +118,34 @@ describe("DatabaseGrid", () => {
 		expect(props.onViewChange).not.toHaveBeenCalled();
 	});
 
+	it("switching to another saved view never writes the previous view's state onto it", () => {
+		const rows = [row("a", "Alpha", { note: "one", status: "todo" })];
+		const board: ListView = {
+			...changeViewKind(gridView, ListViewKind.Board),
+			id: "view_board",
+			name: "Board",
+		};
+		const upcoming: ListView = {
+			...changeViewKind(gridView, ListViewKind.List),
+			id: "view_upcoming",
+			name: "Upcoming",
+		};
+		const props = mount({ view: board, rows, allRows: rows });
+		act(() =>
+			root?.render(
+				<BrainstormMenuProvider>
+					<DatabaseGrid {...props} view={upcoming} />
+				</BrainstormMenuProvider>,
+			),
+		);
+		const written = vi.mocked(props.onViewChange).mock.calls.map(([next]) => next);
+		expect(written.filter((next) => next.id === upcoming.id && next.name !== "Upcoming")).toEqual([]);
+		expect(
+			written.filter((next) => next.id === upcoming.id && next.kind !== ListViewKind.List),
+		).toEqual([]);
+		expect(document.body.textContent).toContain("Alpha");
+	});
+
 	it("opens the shared object menu on right-click of one record", () => {
 		const props = mount();
 		const cell = [...document.querySelectorAll<HTMLElement>("[role='gridcell'], .fg-cell")].find(

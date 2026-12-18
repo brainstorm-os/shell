@@ -568,8 +568,11 @@ export function DatabaseGrid(props: DatabaseGridProps): ReactElement {
 				views: {
 					value: [viewState],
 					activeId: view.id,
-					onChange: (views, activeId, ctx) => {
-						const next = views.find((v) => v.id === activeId) ?? views[0];
+					onChange: (views, _activeId, ctx) => {
+						// Only a report about the mounted view is saved: right after the
+						// app switches views the grid can still report the previous one,
+						// and mapping that onto the new view rewrote its name and layout.
+						const next = views.find((v) => v.id === view.id);
 						if (!next) return;
 						lastState.current = next;
 						ctxRef.current = ctx;
