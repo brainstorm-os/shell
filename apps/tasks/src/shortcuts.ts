@@ -30,6 +30,7 @@ export const ActionId = {
 	Compose: "brainstorm.tasks/compose",
 	CopySelection: "brainstorm.tasks/copy-selection",
 	SelectAll: "brainstorm.tasks/select-all",
+	OpenTask: "brainstorm.tasks/open-task",
 } as const;
 
 export type ActionId = (typeof ActionId)[keyof typeof ActionId];
@@ -53,6 +54,7 @@ const DEFAULT_CHORDS: Record<ActionId, readonly string[]> = {
 	[ActionId.Compose]: ["CmdOrCtrl+n"],
 	[ActionId.CopySelection]: ["CmdOrCtrl+c"],
 	[ActionId.SelectAll]: ["CmdOrCtrl+a"],
+	[ActionId.OpenTask]: ["Enter"],
 };
 
 type Handler = (event: KeyboardEvent) => void;
@@ -83,6 +85,12 @@ export function bindShortcut(id: ActionId, handler: Handler): () => void {
 
 	document.addEventListener("keydown", onKeydown);
 	return () => document.removeEventListener("keydown", onKeydown);
+}
+
+/** Whether `event` is one of `id`'s chords — for a keyboard hook a component
+ *  owns (the data grid's), where a document listener would fire too late. */
+export function matchesAction(id: ActionId, event: KeyboardEvent): boolean {
+	return (DEFAULT_CHORDS[id] ?? []).some((chord) => matchesChord(chord, event));
 }
 
 function noop(): void {}

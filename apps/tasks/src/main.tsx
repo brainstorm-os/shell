@@ -1,21 +1,22 @@
 /**
- * Tasks entry — mounts the React app into `#root`. Stands up the shared
- * fancy-menus runtime + the spellcheck suggestion menu, pre-applies the
+ * Tasks entry — mounts the React app into `#root` inside the shared
+ * fancy-menus provider. Stands up the spellcheck suggestion menu, pre-applies the
  * persisted sidebar width before first paint, wires the shared editor (entity
  * index for the body `@`-mention / transclusion typeaheads, open-entity
  * navigation, media upload), and ensures the Task→Person assignee catalog def.
  *
- * The app surface itself — header chrome, sidebar, the compiled surface /
- * board / timeline / search content, the detail route + properties overlay —
- * lives in `<TasksApp>` (React). The imperative DOM view-builders it reuses
- * (`renderSurfaceView` / `renderSidebar` / `renderTaskDetailView` / …) mount
- * behind ref boundaries inside it; only the live entity list flows through the
- * ONE shared reactivity stack (`@brainstorm-os/react-yjs`'s `useLiveEntities`).
+ * The app surface itself — header chrome, sidebar, the list / board /
+ * timeline / search views (fancy-grid), the detail route + properties overlay
+ * — lives in `<TasksApp>` (React). The two DOM view-builders it still reuses
+ * (`renderSidebar` / `renderTaskDetailView`) mount behind ref boundaries inside
+ * it; the live entity list flows through the ONE shared reactivity stack
+ * (`@brainstorm-os/react-yjs`'s `useLiveEntities`).
  */
 
 import "@brainstorm-os/sdk/app-theme.css";
 import { initAnalytics } from "@brainstorm-os/sdk/analytics";
 import "@brainstorm-os/sdk/empty-state.css";
+import "@brainstorm-os/sdk/fancy-grid.css";
 import "@brainstorm-os/editor/editor.css";
 import "@brainstorm-os/sdk/recurrence-editor.css";
 import "@brainstorm-os/editor/editor-theme.css";
@@ -34,7 +35,7 @@ import {
 import { openEntity } from "@brainstorm-os/sdk";
 import type { Intent } from "@brainstorm-os/sdk-types";
 import { AppErrorBoundary } from "@brainstorm-os/sdk/error-boundary";
-import { mountMenuHost } from "@brainstorm-os/sdk/menus";
+import { BrainstormMenuProvider } from "@brainstorm-os/sdk/menus";
 import type { EntityTitleSource } from "@brainstorm-os/sdk/property-ui";
 import { applyPersistedPanelWidth } from "@brainstorm-os/sdk/resizable";
 import { mountSpellcheckMenuFromWindow } from "@brainstorm-os/sdk/spellcheck-menu";
@@ -70,10 +71,9 @@ function bootstrapTasksApp(): void {
 		defaultWidth: 248,
 	});
 
-	// Stand up the fancy-menus runtime so object / context menus open through the
-	// shared bridge (Stage 8.8), plus the spellcheck suggestion menu for the task
-	// body editor + text cells (B11.16c).
-	mountMenuHost();
+	// The spellcheck suggestion menu for the task body editor + text cells
+	// (B11.16c). The fancy-menus runtime itself is the `<BrainstormMenuProvider>`
+	// around the app below: the data grid's own menus need it in their tree.
 	mountSpellcheckMenuFromWindow();
 
 	const runtime = getBrainstorm();
@@ -174,7 +174,9 @@ function bootstrapTasksApp(): void {
 	createRoot(root).render(
 		<AppErrorBoundary appName="tasks">
 			<TasksI18nProvider>
-				<TasksApp entityTitleSource={entityTitleSource} />
+				<BrainstormMenuProvider>
+					<TasksApp entityTitleSource={entityTitleSource} />
+				</BrainstormMenuProvider>
 			</TasksI18nProvider>
 		</AppErrorBoundary>,
 	);
